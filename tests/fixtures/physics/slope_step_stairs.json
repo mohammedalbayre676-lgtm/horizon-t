@@ -1,0 +1,30 @@
+{
+  "scenario_name": "slope_and_stair_step_up",
+  "description": "Validates entity step-up behavior on half-blocks and 45-degree slope tiles at 60 Hz",
+  "tile_size": 16,
+  "gravity": 0.4,
+  "max_fall_speed": 10.0,
+  "tiles": [
+    { "x": 0, "y": 10, "type": "Solid", "slope": "None" },
+    { "x": 1, "y": 10, "type": "Solid", "slope": "None" },
+    { "x": 2, "y": 10, "type": "Solid", "slope": "SlopeUpRight" },
+    { "x": 3, "y": 9,  "type": "HalfBlock", "slope": "None" },
+    { "x": 4, "y": 9,  "type": "Solid", "slope": "None" },
+    { "x": 5, "y": 9,  "type": "Solid", "slope": "SlopeDownRight" },
+    { "x": 6, "y": 10, "type": "Solid", "slope": "None" }
+  ],
+  "entity": {
+    "width": 20.0,
+    "height": 42.0,
+    "initial_pos": { "x": 0.0, "y": 118.0 },
+    "initial_vel": { "x": 3.0, "y": 0.0 },
+    "step_height": 8.0
+  },
+  "simulation_ticks": 60,
+  "expected_final_state": {
+    "min_x": 90.0,
+    "max_x": 105.0,
+    "on_ground": true,
+    "stuck": false
+  }
+}

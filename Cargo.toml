@@ -1,0 +1,56 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/world",
+    "crates/world_format",
+    "crates/lighting",
+    "crates/liquids",
+    "crates/physics",
+    "crates/items",
+    "crates/player",
+    "crates/entities",
+    "crates/combat",
+    "crates/crafting",
+    "crates/networking",
+    "crates/audio",
+    "crates/asset_loader",
+    "crates/renderer",
+    "apps/terraria_rust",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["Horizon-T Engine Team"]
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+glam = { version = "0.28", default-features = false, features = ["std"] }
+bytemuck = { version = "1.18", features = ["derive"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+byteorder = "1.5"
+flate2 = "1.0"
+parking_lot = "0.12"
+crossbeam-channel = "0.5"
+rayon = "1.10"
+log = "0.4"
+tracing = "0.1"
+
+# Internal Crates
+terraria_core = { path = "crates/core" }
+terraria_world = { path = "crates/world" }
+terraria_world_format = { path = "crates/world_format" }
+terraria_lighting = { path = "crates/lighting" }
+terraria_liquids = { path = "crates/liquids" }
+terraria_physics = { path = "crates/physics" }
+terraria_items = { path = "crates/items" }
+terraria_player = { path = "crates/player" }
+terraria_entities = { path = "crates/entities" }
+terraria_combat = { path = "crates/combat" }
+terraria_crafting = { path = "crates/crafting" }
+terraria_networking = { path = "crates/networking" }
+terraria_audio = { path = "crates/audio" }
+terraria_asset_loader = { path = "crates/asset_loader" }
+terraria_renderer = { path = "crates/renderer" }

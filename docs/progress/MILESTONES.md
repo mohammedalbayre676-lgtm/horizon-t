@@ -1,0 +1,34 @@
+# Project Milestones
+
+- [ ] **Milestone 0: Environment and Architecture** (In Progress)
+  - Verify environment, tools, and Terraria reference.
+  - Define 20 subagent roles; activate initial four.
+  - Create Cargo workspace with core shared traits.
+  - Successful native Rust compilation.
+- [ ] **Milestone 1: World Format Compatibility**
+  - Read-only `.wld` parser (Terraria 1.4+ / version 279+).
+  - Unpack headers, tile arrays with RLE encoding, chests, and signs.
+  - Unit and integration tests against real and synthetic `.wld` fixtures.
+- [ ] **Milestone 2: Playable Rust World Renderer**
+  - Native window & GPU tile renderer (`wgpu`).
+  - Render parsed world data with camera navigation.
+  - Controllable player entity with gravity and tile collisions.
+  - Mining and tile placement in memory.
+- [ ] **Milestone 3: Items and Core Gameplay**
+  - 50-slot inventory, hotbar selection, item drops, and stacking.
+  - Proximity crafting evaluation.
+  - Local save/load state.
+- [ ] **Milestone 4: Enemies and Combat**
+  - Entity simulation loop and enemy spawning.
+  - AI state machines (fighter, flyer, worm).
+  - Damage calculation, knockback, and i-frames.
+- [ ] **Milestone 5: World Simulation**
+  - Cellular automaton RGB lighting.
+  - Fluid simulation (water, lava, honey).
+  - Day/night cycle and biome checks.
+- [ ] **Milestone 6: Expanded Compatibility**
+  - Advanced items, weapons, town NPCs, bosses.
+- [ ] **Milestone 7: Multiplayer**
+  - Server-authoritative networking and delta compression.
+- [ ] **Milestone 8: Optimization & Public Release**
+  - Benchmarks, frame-time optimization, alpha release packaging.

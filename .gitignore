@@ -1,0 +1,14 @@
+/target/
+**/*.rs.bk
+*.pdb
+Cargo.lock.temp
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+.vscode/
+.idea/
+# Never commit original proprietary game content or keys
+Content/
+*.xnb
+*.wld.bak

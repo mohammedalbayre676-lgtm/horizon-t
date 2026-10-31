@@ -1,0 +1,14 @@
+[package]
+name = "terraria_player"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+terraria_core.workspace = true
+terraria_world.workspace = true
+terraria_physics.workspace = true
+terraria_items.workspace = true
+glam.workspace = true
+serde.workspace = true

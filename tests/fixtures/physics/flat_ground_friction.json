@@ -1,0 +1,30 @@
+{
+  "scenario_name": "flat_ground_friction_deceleration",
+  "description": "Validates entity horizontal deceleration when sliding over flat solid blocks with zero input",
+  "tile_size": 16,
+  "gravity": 0.4,
+  "ground_friction": 0.08,
+  "tiles": [
+    { "x": 0, "y": 5, "type": "Solid", "slope": "None" },
+    { "x": 1, "y": 5, "type": "Solid", "slope": "None" },
+    { "x": 2, "y": 5, "type": "Solid", "slope": "None" },
+    { "x": 3, "y": 5, "type": "Solid", "slope": "None" },
+    { "x": 4, "y": 5, "type": "Solid", "slope": "None" },
+    { "x": 5, "y": 5, "type": "Solid", "slope": "None" },
+    { "x": 6, "y": 5, "type": "Solid", "slope": "None" },
+    { "x": 7, "y": 5, "type": "Solid", "slope": "None" }
+  ],
+  "entity": {
+    "width": 20.0,
+    "height": 42.0,
+    "initial_pos": { "x": 8.0, "y": 38.0 },
+    "initial_vel": { "x": 4.5, "y": 0.0 },
+    "step_height": 8.0
+  },
+  "simulation_ticks": 45,
+  "expected_final_state": {
+    "velocity_x": 0.0,
+    "on_ground": true,
+    "tolerance": 0.01
+  }
+}

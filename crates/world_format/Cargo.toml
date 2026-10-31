@@ -1,0 +1,14 @@
+[package]
+name = "terraria_world_format"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+terraria_core.workspace = true
+terraria_world.workspace = true
+byteorder.workspace = true
+flate2.workspace = true
+serde.workspace = true
+thiserror = "1.0"

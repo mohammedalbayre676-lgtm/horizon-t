@@ -1,0 +1,31 @@
+[package]
+name = "terraria_rust"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+terraria_core.workspace = true
+terraria_world.workspace = true
+terraria_world_format.workspace = true
+terraria_lighting.workspace = true
+terraria_liquids.workspace = true
+terraria_physics.workspace = true
+terraria_items.workspace = true
+terraria_player.workspace = true
+terraria_entities.workspace = true
+terraria_combat.workspace = true
+terraria_crafting.workspace = true
+terraria_audio.workspace = true
+terraria_asset_loader.workspace = true
+terraria_networking.workspace = true
+terraria_renderer.workspace = true
+glam.workspace = true
+winit = "0.29"
+wgpu = "0.20"
+log.workspace = true
+tracing.workspace = true
+tracing-subscriber = "0.3"
+parking_lot.workspace = true
+crossbeam-channel.workspace = true

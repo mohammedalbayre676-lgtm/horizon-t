@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "TerrariaWorldHeader",
+  "description": "Schema definition for Terraria 1.4+ .wld binary file header and metadata",
+  "type": "object",
+  "required": [
+    "magic",
+    "version",
+    "file_type",
+    "revision",
+    "favorite",
+    "section_pointers",
+    "tile_frame_important",
+    "world_name",
+    "world_id",
+    "world_guid",
+    "width",
+    "height",
+    "spawn_x",
+    "spawn_y",
+    "surface_y",
+    "rock_layer_y",
+    "game_mode"
+  ],
+  "properties": {
+    "magic": {
+      "type": "string",
+      "description": "Terraria header signature, 7 bytes: 'relogic' followed by format flag 0x02",
+      "enum": ["relogic\u0002"]
+    },
+    "version": {
+      "type": "integer",
+      "description": "World format version (e.g. 279 for 1.4.4.9)",
+      "minimum": 194
+    },
+    "file_type": {
+      "type": "integer",
+      "description": "File format type flag (2 = World)",
+      "const": 2
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "favorite": {
+      "type": "boolean"
+    },
+    "section_pointers": {
+      "type": "array",
+      "items": { "type": "integer" },
+      "minItems": 10,
+      "maxItems": 12,
+      "description": "Byte offsets into the stream for major sections: [Header, Tiles, Chests, Signs, NPCs, Mobs, TileEntities, etc.]"
+    },
+    "tile_frame_important": {
+      "type": "array",
+      "items": { "type": "boolean" },
+      "description": "Bit flags indicating whether tile IDs require UV frame coordinates"
+    },
+    "world_name": {
+      "type": "string"
+    },
+    "world_id": {
+      "type": "integer"
+    },
+    "world_guid": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+    },
+    "width": {
+      "type": "integer",
+      "enum": [4200, 6400, 8400]
+    },
+    "height": {
+      "type": "integer",
+      "enum": [1200, 1800, 2400]
+    },
+    "spawn_x": {
+      "type": "integer"
+    },
+    "spawn_y": {
+      "type": "integer"
+    },
+    "surface_y": {
+      "type": "number"
+    },
+    "rock_layer_y": {
+      "type": "number"
+    },
+    "game_mode": {
+      "type": "integer",
+      "description": "0 = Classic, 1 = Expert, 2 = Master, 3 = Journey",
+      "minimum": 0,
+      "maximum": 3
+    }
+  }
+}

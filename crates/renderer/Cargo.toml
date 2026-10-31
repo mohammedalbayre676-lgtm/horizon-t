@@ -1,0 +1,15 @@
+[package]
+name = "terraria_renderer"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+terraria_core.workspace = true
+terraria_world.workspace = true
+terraria_lighting.workspace = true
+glam.workspace = true
+bytemuck.workspace = true
+wgpu = "0.20"
+winit = "0.29"

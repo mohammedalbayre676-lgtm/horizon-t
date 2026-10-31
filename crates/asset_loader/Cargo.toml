@@ -1,0 +1,12 @@
+[package]
+name = "terraria_asset_loader"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+terraria_core.workspace = true
+byteorder.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+thiserror = "1.0"

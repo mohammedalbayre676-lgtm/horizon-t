@@ -1,0 +1,11 @@
+[package]
+name = "terraria_audio"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+terraria_core.workspace = true
+glam.workspace = true
+serde.workspace = true

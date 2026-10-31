@@ -1,0 +1,11 @@
+[package]
+name = "terraria_crafting"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+terraria_core.workspace = true
+terraria_items.workspace = true
+serde.workspace = true

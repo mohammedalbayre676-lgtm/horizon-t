@@ -1,0 +1,10 @@
+[package]
+name = "terraria_liquids"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+terraria_core.workspace = true
+terraria_world.workspace = true
