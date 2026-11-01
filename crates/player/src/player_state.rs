@@ -22,6 +22,14 @@ pub struct PlayerState {
     pub body: PhysicsBody,
     pub item_animation_ticks: u32,
     pub immune_time_ticks: u32,
+    #[serde(default)]
+    pub jump_hold_timer: u32,
+    #[serde(default = "default_true")]
+    pub jump_released: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 impl PlayerState {
@@ -37,6 +45,69 @@ impl PlayerState {
             body: PhysicsBody::new(spawn_pos, Vec2::new(PLAYER_WIDTH, PLAYER_HEIGHT)),
             item_animation_ticks: 0,
             immune_time_ticks: 0,
+            jump_hold_timer: 0,
+            jump_released: true,
         }
+    }
+
+    /// Center position of the player's bounding box in world pixel coordinates.
+    #[inline]
+    pub fn center(&self) -> Vec2 {
+        self.body.position.0 + self.body.size * 0.5
+    }
+
+    /// World coordinates at the center of the bottom edge of player's feet.
+    #[inline]
+    pub fn feet_position(&self) -> Vec2 {
+        Vec2::new(
+            self.body.position.x() + self.body.size.x * 0.5,
+            self.body.position.y() + self.body.size.y,
+        )
+    }
+
+    /// World coordinates at the center of the top edge of player's head.
+    #[inline]
+    pub fn head_position(&self) -> Vec2 {
+        Vec2::new(
+            self.body.position.x() + self.body.size.x * 0.5,
+            self.body.position.y(),
+        )
+    }
+
+    /// Checks if the player is currently standing on ground or a platform.
+    #[inline]
+    pub fn is_on_ground(&self) -> bool {
+        self.body.on_ground
+    }
+
+    /// Checks if the player is colliding with a solid wall horizontally.
+    #[inline]
+    pub fn is_against_wall(&self) -> bool {
+        self.body.against_wall_left || self.body.against_wall_right
+    }
+
+    /// Checks if the player is colliding with a solid wall on the left.
+    #[inline]
+    pub fn is_against_wall_left(&self) -> bool {
+        self.body.against_wall_left
+    }
+
+    /// Checks if the player is colliding with a solid wall on the right.
+    #[inline]
+    pub fn is_against_wall_right(&self) -> bool {
+        self.body.against_wall_right
+    }
+
+    /// Checks if the player's head is hitting a ceiling block.
+    #[inline]
+    pub fn is_against_ceiling(&self) -> bool {
+        self.body.against_ceiling
+    }
+
+    /// Resets jump timers and input release latch.
+    #[inline]
+    pub fn reset_jump(&mut self) {
+        self.jump_hold_timer = 0;
+        self.jump_released = true;
     }
 }

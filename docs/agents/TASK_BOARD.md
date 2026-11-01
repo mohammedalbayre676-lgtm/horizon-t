@@ -18,3 +18,10 @@
 | **TASK-101** | Agent 05 | Implement `.wld` header validation and decompression stream in `crates/world_format` | Completed | `crates/world_format/src/header.rs` |
 | **TASK-102** | Agent 05 | Parse tile arrays with 2-byte RLE run-length encoding into `World` chunk data | Completed | `crates/world_format/src/tiles.rs` |
 | **TASK-103** | Agent 05 | Write automated unit tests with synthetic and real `.wld` test fixtures | Completed | `crates/world_format/src/lib.rs`, `tests/` |
+
+## Active Tasks (Milestone 2: Player Locomotion and Mechanics)
+
+| Task ID | Assignee | Description | Status | Deliverable |
+|---|---|---|---|---|
+| **TASK-201** | Agent 07 | Implement authentic Terraria player movement mechanics, variable jump height, friction, fast-fall, and smooth camera follow | Completed | `crates/player/src/controller.rs`, `crates/player/src/player_state.rs` |
+

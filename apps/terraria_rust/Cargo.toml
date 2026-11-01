@@ -29,3 +29,4 @@ tracing.workspace = true
 tracing-subscriber = "0.3"
 parking_lot.workspace = true
 crossbeam-channel.workspace = true
+

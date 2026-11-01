@@ -1713,6 +1713,7 @@ dependencies = [
  "glam",
  "terraria_core",
  "terraria_lighting",
+ "terraria_player",
  "terraria_world",
  "wgpu",
  "winit",

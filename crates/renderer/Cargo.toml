@@ -9,7 +9,9 @@ license.workspace = true
 terraria_core.workspace = true
 terraria_world.workspace = true
 terraria_lighting.workspace = true
+terraria_player.workspace = true
 glam.workspace = true
 bytemuck.workspace = true
 wgpu = "0.20"
 winit = "0.29"
+

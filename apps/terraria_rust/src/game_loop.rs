@@ -9,6 +9,7 @@ use std::time::Instant;
 use terraria_core::prelude::FIXED_DELTA_TIME;
 
 pub struct GameTime {
+    #[allow(dead_code)]
     pub start_time: Instant,
     pub last_frame_time: Instant,
     pub accumulator: f32,
@@ -32,6 +33,7 @@ impl GameTime {
         Self::default()
     }
 
+    #[allow(dead_code)]
     #[inline]
     pub fn elapsed_seconds(&self) -> f32 {
         (Instant::now() - self.start_time).as_secs_f32()

@@ -42,3 +42,17 @@ This log records every merge, code integration, and cross-subagent interface ali
   - Full world storage container: `crates/world_format/src/lib.rs` (`TerrariaWorld`, `WorldStorage` load/save with section pointer seekability).
   - Unit and integration tests: `crates/world_format/src/lib.rs` and `crates/world_format/tests/integration_tests.rs` (20 automated tests passing with 0 warnings).
 
+### Entry: 2026-11-01 — TASK-201 Authentic Terraria Player Movement & Locomotion Physics
+- **Agent**: Agent 07 (Player Movement)
+- **Status**: Completed
+- **Deliverables**:
+  - Horizontal locomotion: 0.08 px/tick^2 acceleration, 3.0 px/tick max run speed, and 0.2 px/tick^2 ground friction deceleration with turning braking in `crates/player/src/controller.rs`.
+  - Direction facing tracking (`Direction::Left` / `Direction::Right`).
+  - Variable jump height: 15-tick jump hold timer sustaining -5.01 px/tick impulse (~6 blocks apex on full hold vs ~2-3 blocks on tap jump).
+  - Fast fall & drop-through: down input sets terminal velocity to 20.0 px/tick and sets `ignore_platforms = true` to pass cleanly through top-solid platforms.
+  - Collision reactions: ceiling collision and landing instantly cancel remaining jump hold timer; wall collisions set horizontal velocity to 0.0.
+  - Smooth camera follow: `CameraFollow` helper with configurable lerp factor, instant snapping, and world coordinate bounding.
+  - State accessors & helpers in `crates/player/src/player_state.rs` (`center`, `feet_position`, `head_position`, `is_on_ground`, `is_against_wall`, `reset_jump`).
+  - Comprehensive unit test suite in `crates/player/src/controller.rs`: 11 unit tests covering all movement dynamics, passing offline with 0 warnings.
+
+

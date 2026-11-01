@@ -15,6 +15,8 @@ pub struct PhysicsBody {
     pub against_wall_left: bool,
     pub against_wall_right: bool,
     pub against_ceiling: bool,
+    #[serde(default)]
+    pub ignore_platforms: bool,
 }
 
 impl Default for PhysicsBody {
@@ -29,6 +31,7 @@ impl Default for PhysicsBody {
             against_wall_left: false,
             against_wall_right: false,
             against_ceiling: false,
+            ignore_platforms: false,
         }
     }
 }
@@ -45,6 +48,7 @@ impl PhysicsBody {
             against_wall_left: false,
             against_wall_right: false,
             against_ceiling: false,
+            ignore_platforms: false,
         }
     }
 
