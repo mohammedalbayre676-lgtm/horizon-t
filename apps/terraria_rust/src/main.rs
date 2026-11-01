@@ -11,6 +11,7 @@ mod game_loop;
 use std::sync::Arc;
 use game_loop::GameTime;
 use glam::Vec2;
+use terraria_asset_loader::prelude::*;
 use terraria_core::constants::{world_sizes, FIXED_DELTA_TIME, TILE_SIZE};
 use terraria_core::coords::WorldPos;
 use terraria_entities::prelude::*;
@@ -112,6 +113,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let args: Vec<String> = std::env::args().collect();
     let is_headless = args.iter().any(|a| a == "--headless" || a == "--test");
+    let screenshot_path = args.windows(2).find_map(|w| {
+        if w[0] == "--screenshot" {
+            Some(w[1].clone())
+        } else {
+            None
+        }
+    });
 
     // Resolve world file path
     let default_world_path = format!(
@@ -201,6 +209,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Interactive Window & WGPU Render Loop
+    tracing::info!("Initializing Terraria AssetManager & TextureAtlas...");
+    let mut asset_manager = AssetManager::new(None);
+    if let Err(e) = asset_manager.load_essential_assets() {
+        tracing::warn!("Warning loading essential assets: {}", e);
+    }
+    tracing::info!(
+        "AssetManager loaded {} tile sheets and {} wall sheets into GPU atlas",
+        asset_manager.tile_to_atlas.len(),
+        asset_manager.wall_to_atlas.len()
+    );
+    let asset_manager = Arc::new(asset_manager);
+
     tracing::info!("Creating window and initializing WGPU WorldRenderer...");
     let event_loop = EventLoop::new()?;
     event_loop.set_control_flow(ControlFlow::Poll);
@@ -210,17 +230,49 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let window = Arc::new(
         WindowBuilder::new()
-            .with_title("Horizon-T (Terraria-Rust) — 60+ FPS WGPU Renderer")
+            .with_title("Horizon-T (Terraria-Rust) — 60+ FPS Authentically Textured WGPU Renderer")
             .with_inner_size(PhysicalSize::new(initial_width, initial_height))
             .build(&event_loop)?,
     );
 
-    let mut renderer = WorldRenderer::new(window.clone())
+    let mut renderer = WorldRenderer::new(window.clone(), asset_manager.clone())
         .map_err(|e| format!("Renderer init failed: {:?}", e))?;
 
     let mut camera = Camera2D::new(Vec2::new(initial_width as f32, initial_height as f32));
     camera.set_zoom(2.0); // 2.0x standard Terraria 1080p zoom
     camera.position = state.player.body.position;
+
+    if let Some(ref path) = screenshot_path {
+        tracing::info!("Capturing frame to screenshot: {}", path);
+        let interpolated_pos = state.player.body.position;
+        match renderer.render_to_rgba(
+            &state.world,
+            &state.tile_registry,
+            &camera,
+            &state.player,
+            interpolated_pos,
+            initial_width,
+            initial_height,
+        ) {
+            Ok(rgba) => {
+                if let Err(e) = image::save_buffer(
+                    path,
+                    &rgba,
+                    initial_width,
+                    initial_height,
+                    image::ExtendedColorType::Rgba8,
+                ) {
+                    tracing::error!("Failed to save screenshot image: {:?}", e);
+                } else {
+                    tracing::info!("Successfully captured and saved screenshot to: {}", path);
+                }
+            }
+            Err(e) => {
+                tracing::error!("Render to RGBA failed: {:?}", e);
+            }
+        }
+        return Ok(());
+    }
 
     let mut game_time = GameTime::new();
     let mut input_state = InputState::default();

@@ -10,3 +10,4 @@ terraria_core.workspace = true
 byteorder.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 thiserror = "1.0"
+lzxd = "0.2"

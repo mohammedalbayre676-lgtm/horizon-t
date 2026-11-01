@@ -11,4 +11,5 @@ Thumbs.db
 # Never commit original proprietary game content or keys
 Content/
 *.xnb
+*.png
 *.wld.bak

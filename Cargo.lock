@@ -921,6 +921,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "lzxd"
+version = "0.2.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c17f346186eccb574ba5581acefc514f0c70a642db4f96e245034a0a158a7168"
+
+[[package]]
 name = "malloc_buf"
 version = "0.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1594,6 +1600,7 @@ version = "0.1.0"
 dependencies = [
  "byteorder",
  "image",
+ "lzxd",
  "terraria_core",
  "thiserror",
 ]
@@ -1711,6 +1718,8 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "glam",
+ "image",
+ "terraria_asset_loader",
  "terraria_core",
  "terraria_lighting",
  "terraria_player",
@@ -1725,6 +1734,7 @@ version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
  "glam",
+ "image",
  "log",
  "parking_lot",
  "terraria_asset_loader",
