@@ -91,6 +91,109 @@ impl Inventory {
     pub fn active_item_mut(&mut self) -> &mut Item {
         &mut self.slots[self.selected_slot]
     }
+
+    #[inline]
+    pub fn get_slot(&self, idx: usize) -> Option<&Item> {
+        if idx < self.slots.len() && !self.slots[idx].is_empty() {
+            Some(&self.slots[idx])
+        } else {
+            None
+        }
+    }
+
+    #[inline]
+    pub fn select_slot(&mut self, slot: usize) {
+        if slot < 10 {
+            self.selected_slot = slot;
+        }
+    }
+
+    #[inline]
+    pub fn select_next_slot(&mut self) {
+        self.selected_slot = (self.selected_slot + 1) % 10;
+    }
+
+    #[inline]
+    pub fn select_prev_slot(&mut self) {
+        self.selected_slot = if self.selected_slot == 0 { 9 } else { self.selected_slot - 1 };
+    }
+
+    /// Attempts to add an item to the inventory, stacking with existing items first,
+    /// then occupying empty slots. Returns any leftover item if inventory is full.
+    pub fn add_item(&mut self, mut item: Item, max_stack: i32) -> Option<Item> {
+        if item.is_empty() {
+            return None;
+        }
+
+        // 1. Stack into existing slots with same item ID
+        for slot in &mut self.slots {
+            if slot.id == item.id && slot.stack < max_stack {
+                let space = max_stack - slot.stack;
+                let add = space.min(item.stack);
+                slot.stack += add;
+                item.stack -= add;
+                if item.stack <= 0 {
+                    return None;
+                }
+            }
+        }
+
+        // 2. Occupy first empty slot
+        for slot in &mut self.slots {
+            if slot.is_empty() {
+                let placed_stack = item.stack.min(max_stack);
+                *slot = Item {
+                    id: item.id,
+                    stack: placed_stack,
+                    prefix: item.prefix,
+                    favorite: item.favorite,
+                };
+                item.stack -= placed_stack;
+                if item.stack <= 0 {
+                    return None;
+                }
+            }
+        }
+
+        // Return leftover if inventory is completely full
+        Some(item)
+    }
+
+    /// Checks if inventory contains at least `count` units of `id`.
+    pub fn has_item(&self, id: terraria_core::prelude::ItemId, count: i32) -> bool {
+        let mut total = 0;
+        for slot in &self.slots {
+            if slot.id == id {
+                total += slot.stack;
+                if total >= count {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Consumes `count` units of `id` from inventory slots. Returns true on success.
+    pub fn consume_item(&mut self, id: terraria_core::prelude::ItemId, mut count: i32) -> bool {
+        if !self.has_item(id, count) {
+            return false;
+        }
+
+        for slot in &mut self.slots {
+            if slot.id == id {
+                let take = slot.stack.min(count);
+                slot.stack -= take;
+                count -= take;
+                if slot.stack <= 0 {
+                    slot.clear();
+                }
+                if count <= 0 {
+                    break;
+                }
+            }
+        }
+        true
+    }
 }
 
 #[cfg(test)]

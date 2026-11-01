@@ -14,6 +14,9 @@ use terraria_core::constants::TILE_SIZE;
 use terraria_core::coords::{ChunkPos, TilePos, WorldPos};
 use terraria_core::ids::WallId;
 use terraria_core::types::{Direction, SlopeType};
+use terraria_entities::prelude::EntityManager;
+use terraria_items::prelude::Inventory;
+use terraria_lighting::prelude::{LightColor, LightMap};
 use terraria_player::prelude::{PlayerState, PLAYER_WIDTH};
 use terraria_world::prelude::{compute_tile_frame, is_frame_important, Tile, TileRegistry, WorldMap};
 use winit::dpi::PhysicalSize;
@@ -22,6 +25,16 @@ use winit::window::Window;
 use crate::camera::Camera2D;
 use crate::color_map::{get_liquid_color, get_tile_color, get_wall_color, player_colors};
 use crate::pipeline::{CameraUniform, Vertex2D, SHADER_SOURCE};
+
+/// Dynamic visual layer and HUD configuration.
+#[derive(Default, Clone)]
+pub struct WorldRenderOptions<'a> {
+    pub light_map: Option<&'a LightMap>,
+    pub entities: Option<&'a EntityManager>,
+    pub cursor_highlight: Option<(TilePos, bool, i32)>, // (tile, in_reach, damage_percent)
+    pub show_hud: bool,
+    pub show_crafting: bool,
+}
 
 /// Orchestrates full-scene 2D hardware-accelerated rendering for Terraria-Rust.
 pub struct WorldRenderer {
@@ -391,7 +404,7 @@ impl WorldRenderer {
         }
     }
 
-    /// Renders a complete frame: background walls, foreground tiles, liquids, and player.
+    /// Renders a complete frame: background walls, foreground tiles, liquids, drops, and player.
     pub fn render(
         &mut self,
         world: &WorldMap,
@@ -399,6 +412,7 @@ impl WorldRenderer {
         camera: &Camera2D,
         player: &PlayerState,
         interpolated_player_pos: WorldPos,
+        options: &WorldRenderOptions,
     ) -> Result<(), wgpu::SurfaceError> {
         let output = self.surface.get_current_texture()?;
         let view = output
@@ -445,7 +459,7 @@ impl WorldRenderer {
                             let lx = tx.rem_euclid(32) as usize;
                             let tile = chunk.get_tile(lx, ly);
                             if tile.wall_id > 0 {
-                                self.emit_wall(TilePos::new(tx, ty), WallId(tile.wall_id), atlas_w, atlas_h, white_rect);
+                                self.emit_wall(TilePos::new(tx, ty), WallId(tile.wall_id), options.light_map, atlas_w, atlas_h, white_rect);
                             }
                         }
                     }
@@ -469,7 +483,7 @@ impl WorldRenderer {
                             let lx = tx.rem_euclid(32) as usize;
                             let tile = chunk.get_tile(lx, ly);
                             if tile.is_active() {
-                                self.emit_tile(world, TilePos::new(tx, ty), &tile, registry, atlas_w, atlas_h, white_rect);
+                                self.emit_tile(world, TilePos::new(tx, ty), &tile, registry, options.light_map, atlas_w, atlas_h, white_rect);
                             }
                         }
                     }
@@ -501,8 +515,28 @@ impl WorldRenderer {
             }
         }
 
-        // Sub-pass D: Player Character Composite Model
-        self.emit_player(player, interpolated_player_pos, atlas_w, atlas_h);
+        // Sub-pass D: Dropped Items
+        if let Some(entities) = options.entities {
+            self.emit_dropped_items(entities, atlas_w, atlas_h, white_rect, options.light_map);
+        }
+
+        // Sub-pass E: Target Cursor & Mining Damage Overlay
+        if let Some((target_pos, in_reach, damage_pct)) = options.cursor_highlight {
+            self.emit_cursor_highlight(target_pos, in_reach, damage_pct, atlas_w, atlas_h, white_rect);
+        }
+
+        // Sub-pass F: Player Character Composite Model & Held Item
+        self.emit_player(player, interpolated_player_pos, atlas_w, atlas_h, white_rect);
+
+        // Sub-pass G: Screen-Space Hotbar HUD
+        if options.show_hud {
+            self.emit_hotbar_hud(camera, &player.inventory, atlas_w, atlas_h, white_rect);
+        }
+
+        // Sub-pass H: Screen-Space Crafting Menu
+        if options.show_crafting {
+            self.emit_crafting_menu(camera, &player.inventory, white_rect, atlas_w, atlas_h);
+        }
 
         // 3. Upload Dynamic Geometry to GPU
         let vertex_count = self.cpu_vertices.len();
@@ -580,6 +614,7 @@ impl WorldRenderer {
         interpolated_player_pos: WorldPos,
         width: u32,
         height: u32,
+        options: &WorldRenderOptions,
     ) -> Result<Vec<u8>, String> {
         self.camera_uniform.update(camera.projection_matrix());
         self.queue.write_buffer(
@@ -619,7 +654,7 @@ impl WorldRenderer {
                             let lx = tx.rem_euclid(32) as usize;
                             let tile = chunk.get_tile(lx, ly);
                             if tile.wall_id > 0 {
-                                self.emit_wall(TilePos::new(tx, ty), WallId(tile.wall_id), atlas_w, atlas_h, white_rect);
+                                self.emit_wall(TilePos::new(tx, ty), WallId(tile.wall_id), options.light_map, atlas_w, atlas_h, white_rect);
                             }
                         }
                     }
@@ -643,7 +678,7 @@ impl WorldRenderer {
                             let lx = tx.rem_euclid(32) as usize;
                             let tile = chunk.get_tile(lx, ly);
                             if tile.is_active() {
-                                self.emit_tile(world, TilePos::new(tx, ty), &tile, registry, atlas_w, atlas_h, white_rect);
+                                self.emit_tile(world, TilePos::new(tx, ty), &tile, registry, options.light_map, atlas_w, atlas_h, white_rect);
                             }
                         }
                     }
@@ -675,8 +710,28 @@ impl WorldRenderer {
             }
         }
 
-        // Sub-pass D: Player
-        self.emit_player(player, interpolated_player_pos, atlas_w, atlas_h);
+        // Sub-pass D: Dropped Items
+        if let Some(entities) = options.entities {
+            self.emit_dropped_items(entities, atlas_w, atlas_h, white_rect, options.light_map);
+        }
+
+        // Sub-pass E: Cursor Target & Mining Damage Overlay
+        if let Some((target_pos, in_reach, damage_pct)) = options.cursor_highlight {
+            self.emit_cursor_highlight(target_pos, in_reach, damage_pct, atlas_w, atlas_h, white_rect);
+        }
+
+        // Sub-pass F: Player & Held Tool
+        self.emit_player(player, interpolated_player_pos, atlas_w, atlas_h, white_rect);
+
+        // Sub-pass G: Screen-Space Hotbar HUD
+        if options.show_hud {
+            self.emit_hotbar_hud(camera, &player.inventory, atlas_w, atlas_h, white_rect);
+        }
+
+        // Sub-pass H: Screen-Space Crafting Menu
+        if options.show_crafting {
+            self.emit_crafting_menu(camera, &player.inventory, white_rect, atlas_w, atlas_h);
+        }
 
         let vertex_count = self.cpu_vertices.len();
         let index_count = self.cpu_indices.len();
@@ -883,6 +938,7 @@ impl WorldRenderer {
         &mut self,
         pos: TilePos,
         wall_id: WallId,
+        light_map: Option<&LightMap>,
         atlas_w: f32,
         atlas_h: f32,
         white_rect: AtlasRect,
@@ -891,7 +947,7 @@ impl WorldRenderer {
         let py = pos.y as f32 * TILE_SIZE;
 
         let wall_rect = self.asset_manager.get_wall_atlas_rect(wall_id.0);
-        let (uv, tint) = match wall_rect {
+        let (uv, base_tint) = match wall_rect {
             Some(rect) => {
                 let fx = ((pos.x.abs() % 13) * 36) as i32;
                 let fy = ((pos.y.abs() % 5) * 36) as i32;
@@ -902,6 +958,18 @@ impl WorldRenderer {
                 let color = get_wall_color(wall_id);
                 (white_uv, color)
             }
+        };
+
+        let tint = if let Some(lm) = light_map {
+            let l = lm.get(pos);
+            [
+                base_tint[0] * (l.r * 0.85).clamp(0.04, 1.0),
+                base_tint[1] * (l.g * 0.85).clamp(0.04, 1.0),
+                base_tint[2] * (l.b * 0.85).clamp(0.04, 1.0),
+                base_tint[3],
+            ]
+        } else {
+            base_tint
         };
 
         self.emit_quad(Vec2::new(px, py), Vec2::splat(TILE_SIZE), uv, tint);
@@ -915,6 +983,7 @@ impl WorldRenderer {
         pos: TilePos,
         tile: &Tile,
         _registry: &TileRegistry,
+        light_map: Option<&LightMap>,
         atlas_w: f32,
         atlas_h: f32,
         white_rect: AtlasRect,
@@ -930,7 +999,7 @@ impl WorldRenderer {
         };
 
         let tile_rect = self.asset_manager.get_tile_atlas_rect(tile.tile_id);
-        let (uv_rect, tint) = match tile_rect {
+        let (uv_rect, base_tint) = match tile_rect {
             Some(rect) => {
                 let uv = rect.sub_uv(fx as i32, fy as i32, 16, 16, atlas_w, atlas_h);
                 (uv, [1.0, 1.0, 1.0, 1.0])
@@ -940,6 +1009,18 @@ impl WorldRenderer {
                 let color = get_tile_color(tile_id, pos.x, pos.y, self.animation_time);
                 (white_uv, color)
             }
+        };
+
+        let tint = if let Some(lm) = light_map {
+            let l = lm.get(pos);
+            [
+                base_tint[0] * l.r.clamp(0.05, 1.0),
+                base_tint[1] * l.g.clamp(0.05, 1.0),
+                base_tint[2] * l.b.clamp(0.05, 1.0),
+                base_tint[3],
+            ]
+        } else {
+            base_tint
         };
 
         let [u0, v0, u1, v1] = uv_rect;
@@ -1067,7 +1148,14 @@ impl WorldRenderer {
     }
 
     /// Emits the player character using authentic layered Terraria sprite sheets.
-    fn emit_player(&mut self, player: &PlayerState, render_pos: WorldPos, atlas_w: f32, atlas_h: f32) {
+    fn emit_player(
+        &mut self,
+        player: &PlayerState,
+        render_pos: WorldPos,
+        atlas_w: f32,
+        atlas_h: f32,
+        white_rect: AtlasRect,
+    ) {
         let px = render_pos.x();
         let py = render_pos.y();
 
@@ -1124,7 +1212,7 @@ impl WorldRenderer {
 
         // Fallback procedural model if layer textures are absent
         if !rendered_any_layer {
-            let white_uv = self.asset_manager.atlas.white_rect().sub_uv(0, 0, 16, 16, atlas_w, atlas_h);
+            let white_uv = white_rect.sub_uv(0, 0, 16, 16, atlas_w, atlas_h);
             self.emit_quad(
                 Vec2::new(px, py),
                 Vec2::new(PLAYER_WIDTH, 14.0),
@@ -1143,6 +1231,329 @@ impl WorldRenderer {
                 white_uv,
                 player_colors::PANTS,
             );
+        }
+
+        // Draw held tool / weapon / block
+        self.emit_held_item(player, render_pos, atlas_w, atlas_h, white_rect);
+    }
+
+    /// Renders held tool or weapon in the player's hands with interactive swing arc.
+    fn emit_held_item(
+        &mut self,
+        player: &PlayerState,
+        render_pos: WorldPos,
+        atlas_w: f32,
+        atlas_h: f32,
+        white_rect: AtlasRect,
+    ) {
+        let active_item = player.inventory.active_item();
+        if !active_item.is_empty() {
+            let px = render_pos.x();
+            let py = render_pos.y();
+            let is_facing_left = player.direction == Direction::Left;
+
+            let swing_progress = if player.item_animation_ticks > 0 {
+                (player.item_animation_ticks as f32 / 15.0).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+
+            let hand_x = if is_facing_left {
+                px - 4.0 - swing_progress * 10.0
+            } else {
+                px + 14.0 + swing_progress * 10.0
+            };
+            let hand_y = py + 16.0 - swing_progress * 8.0;
+
+            let white_uv = white_rect.sub_uv(0, 0, 16, 16, atlas_w, atlas_h);
+
+            let (item_size, item_color) = match active_item.id.0 {
+                3505 => (Vec2::new(14.0, 14.0), [0.85, 0.55, 0.3, 1.0]), // Copper Pickaxe
+                3506 => (Vec2::new(14.0, 14.0), [0.85, 0.55, 0.3, 1.0]), // Copper Axe
+                3507 => (Vec2::new(16.0, 16.0), [0.85, 0.55, 0.3, 1.0]), // Copper Sword
+                2 => (Vec2::new(12.0, 12.0), [0.6, 0.4, 0.2, 1.0]),      // Dirt
+                3 => (Vec2::new(12.0, 12.0), [0.55, 0.55, 0.55, 1.0]),   // Stone
+                9 => (Vec2::new(12.0, 12.0), [0.65, 0.45, 0.25, 1.0]),   // Wood
+                8 => (Vec2::new(8.0, 14.0), [1.0, 0.9, 0.3, 1.0]),       // Torch
+                _ => (Vec2::new(12.0, 12.0), [0.9, 0.9, 0.9, 1.0]),
+            };
+
+            self.emit_quad(Vec2::new(hand_x, hand_y), item_size, white_uv, item_color);
+        }
+    }
+
+    /// Emits dropped items with gentle vertical floating bob and lighting.
+    pub fn emit_dropped_items(
+        &mut self,
+        entities: &EntityManager,
+        atlas_w: f32,
+        atlas_h: f32,
+        white_rect: AtlasRect,
+        light_map: Option<&LightMap>,
+    ) {
+        let white_uv = white_rect.sub_uv(0, 0, 16, 16, atlas_w, atlas_h);
+        for item_entity in &entities.items {
+            if !item_entity.active {
+                continue;
+            }
+            let pos = item_entity.body.position;
+            let tile_pos = pos.to_tile_pos();
+            let light = light_map.map_or(LightColor::WHITE, |lm| lm.get(tile_pos));
+            let light_factor = [
+                light.r.clamp(0.2, 1.0),
+                light.g.clamp(0.2, 1.0),
+                light.b.clamp(0.2, 1.0),
+                1.0,
+            ];
+
+            let bob = (self.animation_time * 5.0).sin() * 2.0;
+            let draw_pos = Vec2::new(pos.x(), pos.y() + bob);
+            let size = Vec2::new(14.0, 14.0);
+
+            let (uv, tint) = match item_entity.item.id.0 {
+                2 => { // Dirt Block
+                    if let Some(r) = self.asset_manager.get_tile_atlas_rect(0) {
+                        (r.sub_uv(18, 18, 14, 14, atlas_w, atlas_h), [0.85, 0.65, 0.45, 1.0])
+                    } else {
+                        (white_uv, [0.6, 0.4, 0.2, 1.0])
+                    }
+                }
+                3 => { // Stone Block
+                    if let Some(r) = self.asset_manager.get_tile_atlas_rect(1) {
+                        (r.sub_uv(18, 18, 14, 14, atlas_w, atlas_h), [0.75, 0.75, 0.75, 1.0])
+                    } else {
+                        (white_uv, [0.5, 0.5, 0.5, 1.0])
+                    }
+                }
+                9 => (white_uv, [0.65, 0.45, 0.25, 1.0]), // Wood
+                8 => (white_uv, [1.0, 0.85, 0.2, 1.0]),   // Torch
+                23 => (white_uv, [0.2, 0.55, 0.95, 0.85]), // Gel
+                _ => (white_uv, [0.9, 0.9, 0.9, 1.0]),
+            };
+
+            let combined_tint = [
+                tint[0] * light_factor[0],
+                tint[1] * light_factor[1],
+                tint[2] * light_factor[2],
+                tint[3],
+            ];
+
+            self.emit_quad(draw_pos, size, uv, combined_tint);
+        }
+    }
+
+    /// Emits tile targeting highlight box and mining damage crack overlay.
+    pub fn emit_cursor_highlight(
+        &mut self,
+        target_pos: TilePos,
+        in_reach: bool,
+        damage_percent: i32,
+        atlas_w: f32,
+        atlas_h: f32,
+        white_rect: AtlasRect,
+    ) {
+        let px = target_pos.x as f32 * TILE_SIZE;
+        let py = target_pos.y as f32 * TILE_SIZE;
+        let white_uv = white_rect.sub_uv(0, 0, 16, 16, atlas_w, atlas_h);
+
+        let border_color = if in_reach {
+            [0.1, 0.9, 1.0, 0.85] // Bright cyan when in range
+        } else {
+            [0.9, 0.2, 0.2, 0.45] // Translucent red when out of reach
+        };
+
+        // Draw 1.5px border
+        self.emit_quad(Vec2::new(px, py), Vec2::new(TILE_SIZE, 1.5), white_uv, border_color);
+        self.emit_quad(Vec2::new(px, py + TILE_SIZE - 1.5), Vec2::new(TILE_SIZE, 1.5), white_uv, border_color);
+        self.emit_quad(Vec2::new(px, py), Vec2::new(1.5, TILE_SIZE), white_uv, border_color);
+        self.emit_quad(Vec2::new(px + TILE_SIZE - 1.5, py), Vec2::new(1.5, TILE_SIZE), white_uv, border_color);
+
+        if damage_percent > 0 {
+            let alpha = (damage_percent as f32 / 100.0).clamp(0.0, 0.7);
+            self.emit_quad(
+                Vec2::new(px + 2.0, py + 2.0),
+                Vec2::new(TILE_SIZE - 4.0, TILE_SIZE - 4.0),
+                white_uv,
+                [0.0, 0.0, 0.0, alpha],
+            );
+        }
+    }
+
+    /// Emits a screen-space axis-aligned quad mapped through inverse camera view-projection.
+    #[inline]
+    pub fn emit_screen_quad(
+        &mut self,
+        camera: &Camera2D,
+        screen_pos: Vec2,
+        screen_size: Vec2,
+        uv_rect: [f32; 4],
+        color: [f32; 4],
+    ) {
+        let world_pos = camera.screen_to_world(screen_pos);
+        let world_size = screen_size / camera.zoom;
+        self.emit_quad(Vec2::new(world_pos.x(), world_pos.y()), world_size, uv_rect, color);
+    }
+
+    /// Emits the authentic 10-slot Terraria hotbar HUD.
+    pub fn emit_hotbar_hud(
+        &mut self,
+        camera: &Camera2D,
+        inventory: &Inventory,
+        atlas_w: f32,
+        atlas_h: f32,
+        white_rect: AtlasRect,
+    ) {
+        let white_uv = white_rect.sub_uv(0, 0, 16, 16, atlas_w, atlas_h);
+        let slot_size = Vec2::new(42.0, 42.0);
+        let slot_spacing = 46.0;
+        let start_pos = Vec2::new(20.0, 20.0);
+
+        for i in 0..10 {
+            let slot_x = start_pos.x + (i as f32) * slot_spacing;
+            let slot_y = start_pos.y;
+            let slot_screen = Vec2::new(slot_x, slot_y);
+
+            let is_selected = inventory.selected_slot == i;
+
+            // Slot Background (dark translucent panel)
+            self.emit_screen_quad(
+                camera,
+                slot_screen,
+                slot_size,
+                white_uv,
+                [0.15, 0.18, 0.25, 0.85],
+            );
+
+            // Border: bright gold if selected, metallic blue-grey if unselected
+            let border_color = if is_selected {
+                [1.0, 0.85, 0.1, 1.0]
+            } else {
+                [0.35, 0.42, 0.55, 0.8]
+            };
+            let b_thick = if is_selected { 2.0 } else { 1.5 };
+
+            self.emit_screen_quad(camera, slot_screen, Vec2::new(slot_size.x, b_thick), white_uv, border_color);
+            self.emit_screen_quad(camera, Vec2::new(slot_x, slot_y + slot_size.y - b_thick), Vec2::new(slot_size.x, b_thick), white_uv, border_color);
+            self.emit_screen_quad(camera, slot_screen, Vec2::new(b_thick, slot_size.y), white_uv, border_color);
+            self.emit_screen_quad(camera, Vec2::new(slot_x + slot_size.x - b_thick, slot_y), Vec2::new(b_thick, slot_size.y), white_uv, border_color);
+
+            // Item Icon inside slot
+            if let Some(item) = inventory.get_slot(i) {
+                let icon_pos = Vec2::new(slot_x + 9.0, slot_y + 9.0);
+                let icon_size = Vec2::new(24.0, 24.0);
+
+                let (icon_uv, icon_tint) = match item.id.0 {
+                    3505 => (white_uv, [0.85, 0.55, 0.3, 1.0]), // Copper Pickaxe
+                    3506 => (white_uv, [0.85, 0.55, 0.3, 1.0]), // Copper Axe
+                    3507 => (white_uv, [0.85, 0.55, 0.3, 1.0]), // Copper Sword
+                    2 => { // Dirt Block
+                        if let Some(r) = self.asset_manager.get_tile_atlas_rect(0) {
+                            (r.sub_uv(18, 18, 16, 16, atlas_w, atlas_h), [1.0, 1.0, 1.0, 1.0])
+                        } else {
+                            (white_uv, [0.6, 0.4, 0.2, 1.0])
+                        }
+                    }
+                    3 => { // Stone Block
+                        if let Some(r) = self.asset_manager.get_tile_atlas_rect(1) {
+                            (r.sub_uv(18, 18, 16, 16, atlas_w, atlas_h), [1.0, 1.0, 1.0, 1.0])
+                        } else {
+                            (white_uv, [0.55, 0.55, 0.55, 1.0])
+                        }
+                    }
+                    9 => (white_uv, [0.65, 0.45, 0.25, 1.0]),  // Wood
+                    8 => (white_uv, [1.0, 0.9, 0.3, 1.0]),      // Torch
+                    36 => (white_uv, [0.75, 0.5, 0.25, 1.0]),   // Work Bench
+                    23 => (white_uv, [0.25, 0.6, 1.0, 0.9]),    // Gel
+                    _ => (white_uv, [0.8, 0.8, 0.8, 1.0]),
+                };
+
+                self.emit_screen_quad(camera, icon_pos, icon_size, icon_uv, icon_tint);
+
+                // Stack count indicator: render stack pip or bar if > 1
+                if item.stack > 1 {
+                    let pip_pos = Vec2::new(slot_x + slot_size.x - 12.0, slot_y + slot_size.y - 10.0);
+                    self.emit_screen_quad(camera, pip_pos, Vec2::new(8.0, 6.0), white_uv, [1.0, 1.0, 1.0, 0.9]);
+                }
+            }
+        }
+    }
+
+    /// Emits the authentic crafting menu overlay.
+    pub fn emit_crafting_menu(
+        &mut self,
+        camera: &Camera2D,
+        inventory: &Inventory,
+        white_rect: AtlasRect,
+        _atlas_w: f32,
+        _atlas_h: f32,
+    ) {
+        let white_uv = white_rect.sub_uv(0, 0, 16, 16, self.asset_manager.atlas.width as f32, self.asset_manager.atlas.height as f32);
+        let menu_screen = Vec2::new(20.0, 75.0);
+        let menu_size = Vec2::new(230.0, 150.0);
+
+        self.emit_screen_quad(
+            camera,
+            menu_screen,
+            menu_size,
+            white_uv,
+            [0.1, 0.12, 0.18, 0.92],
+        );
+        self.emit_screen_quad(
+            camera,
+            menu_screen,
+            Vec2::new(menu_size.x, 2.0),
+            white_uv,
+            [0.85, 0.7, 0.2, 1.0],
+        );
+        self.emit_screen_quad(
+            camera,
+            Vec2::new(menu_screen.x, menu_screen.y + menu_size.y - 2.0),
+            Vec2::new(menu_size.x, 2.0),
+            white_uv,
+            [0.85, 0.7, 0.2, 1.0],
+        );
+
+        let recipes: [(&str, [f32; 4], bool); 4] = [
+            ("Work Bench (10 Wood)", [0.75, 0.5, 0.25, 1.0], inventory.has_item(terraria_core::prelude::ItemId::new(9), 10)),
+            ("Torches x3 (1 Gel, 1 Wood)", [1.0, 0.9, 0.3, 1.0], inventory.has_item(terraria_core::prelude::ItemId::new(23), 1) && inventory.has_item(terraria_core::prelude::ItemId::new(9), 1)),
+            ("Platforms x2 (1 Wood)", [0.7, 0.5, 0.3, 1.0], inventory.has_item(terraria_core::prelude::ItemId::new(9), 1)),
+            ("Wooden Sword (7 Wood)", [0.8, 0.6, 0.4, 1.0], inventory.has_item(terraria_core::prelude::ItemId::new(9), 7)),
+        ];
+
+        for (idx, (_label, color, can_craft)) in recipes.iter().enumerate() {
+            let row_y = menu_screen.y + 12.0 + (idx as f32) * 32.0;
+            let icon_pos = Vec2::new(menu_screen.x + 12.0, row_y);
+            let icon_size = Vec2::new(22.0, 22.0);
+
+            let row_bg_color = if *can_craft {
+                [0.15, 0.3, 0.2, 0.7]
+            } else {
+                [0.2, 0.2, 0.2, 0.4]
+            };
+            self.emit_screen_quad(
+                camera,
+                Vec2::new(menu_screen.x + 6.0, row_y - 2.0),
+                Vec2::new(menu_size.x - 12.0, 26.0),
+                white_uv,
+                row_bg_color,
+            );
+
+            let icon_tint = if *can_craft {
+                *color
+            } else {
+                [color[0] * 0.4, color[1] * 0.4, color[2] * 0.4, 0.6]
+            };
+            self.emit_screen_quad(camera, icon_pos, icon_size, white_uv, icon_tint);
+
+            if *can_craft {
+                self.emit_screen_quad(
+                    camera,
+                    Vec2::new(menu_screen.x + menu_size.x - 24.0, row_y + 4.0),
+                    Vec2::new(12.0, 12.0),
+                    white_uv,
+                    [0.2, 0.9, 0.3, 0.9],
+                );
+            }
         }
     }
 

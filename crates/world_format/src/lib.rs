@@ -4,6 +4,7 @@ pub mod binary;
 pub mod chests;
 pub mod entities;
 pub mod header;
+pub mod safe_save;
 pub mod signs;
 pub mod tiles;
 
@@ -16,6 +17,7 @@ use thiserror::Error;
 pub use chests::{Chest, ChestItem};
 pub use entities::{TileEntity, TileEntityData};
 pub use header::{FileFormatHeader, WorldHeader, CURRENT_WORLD_VERSION, FILE_TYPE_WORLD, RELOGIC_MAGIC};
+pub use safe_save::{SafeSaveError, SafeWorldSaver};
 pub use signs::Sign;
 pub use tiles::{read_tiles, write_tiles};
 

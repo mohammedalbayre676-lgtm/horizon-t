@@ -58,6 +58,11 @@ impl PhysicsBody {
     }
 
     #[inline]
+    pub fn center(&self) -> Vec2 {
+        self.position.0 + self.size * 0.5
+    }
+
+    #[inline]
     pub fn predicted_aabb(&self, dt_velocity: Vec2) -> AABB {
         AABB::from_pos_size(self.position.0 + dt_velocity, self.size)
     }

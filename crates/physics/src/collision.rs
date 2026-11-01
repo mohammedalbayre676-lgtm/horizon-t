@@ -1,7 +1,7 @@
 //! AABB and slope collision solver against world tile grid.
 
 use crate::body::PhysicsBody;
-use terraria_core::prelude::{TilePos, WorldPos, TILE_SIZE};
+use terraria_core::prelude::{TilePos, TILE_SIZE};
 use terraria_world::prelude::{TileRegistry, WorldMap};
 
 pub struct CollisionSolver;
@@ -23,11 +23,14 @@ impl CollisionSolver {
         body.against_wall_right = false;
 
         let aabb = body.aabb();
-        let min_tile = WorldPos(aabb.min).to_tile_pos();
-        let max_tile = WorldPos(aabb.max).to_tile_pos();
+        let min_tx = (aabb.min.x / TILE_SIZE).floor() as i32;
+        let max_tx = (aabb.max.x / TILE_SIZE).floor() as i32;
+        let min_ty = (aabb.min.y / TILE_SIZE).floor() as i32;
+        // Do not include the tile below the feet as a horizontal wall
+        let max_ty = ((aabb.max.y - 0.05) / TILE_SIZE).floor() as i32;
 
-        for ty in min_tile.y..=max_tile.y {
-            for tx in min_tile.x..=max_tile.x {
+        for ty in min_ty..=max_ty {
+            for tx in min_tx..=max_tx {
                 let pos = TilePos::new(tx, ty);
                 if let Some(tile) = world.get_tile(pos) {
                     if !tile.is_solid() {
@@ -66,11 +69,14 @@ impl CollisionSolver {
         body.against_ceiling = false;
 
         let aabb = body.aabb();
-        let min_tile = WorldPos(aabb.min).to_tile_pos();
-        let max_tile = WorldPos(aabb.max).to_tile_pos();
+        // Do not include the tile to the side as a vertical floor
+        let min_tx = (aabb.min.x / TILE_SIZE).floor() as i32;
+        let max_tx = ((aabb.max.x - 0.05) / TILE_SIZE).floor() as i32;
+        let min_ty = (aabb.min.y / TILE_SIZE).floor() as i32;
+        let max_ty = (aabb.max.y / TILE_SIZE).floor() as i32;
 
-        for ty in min_tile.y..=max_tile.y {
-            for tx in min_tile.x..=max_tile.x {
+        for ty in min_ty..=max_ty {
+            for tx in min_tx..=max_tx {
                 let pos = TilePos::new(tx, ty);
                 if let Some(tile) = world.get_tile(pos) {
                     if !tile.is_solid() {
@@ -115,7 +121,7 @@ impl CollisionSolver {
 mod tests {
     use super::*;
     use glam::Vec2;
-    use terraria_core::prelude::TileId;
+    use terraria_core::prelude::{TileId, WorldPos};
     use terraria_world::prelude::{Tile, TileProperties};
 
     #[test]

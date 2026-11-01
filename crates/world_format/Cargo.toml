@@ -12,3 +12,6 @@ byteorder.workspace = true
 flate2.workspace = true
 serde.workspace = true
 thiserror = "1.0"
+
+[dev-dependencies]
+tempfile = "3"

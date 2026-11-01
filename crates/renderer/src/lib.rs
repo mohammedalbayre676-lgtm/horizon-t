@@ -11,5 +11,5 @@ pub mod prelude {
     pub use crate::color_map::{get_liquid_color, get_tile_color, get_wall_color, player_colors};
     pub use crate::interpolation::RenderInterpolated;
     pub use crate::pipeline::{CameraUniform, Vertex2D};
-    pub use crate::world_renderer::WorldRenderer;
+    pub use crate::world_renderer::{WorldRenderOptions, WorldRenderer};
 }

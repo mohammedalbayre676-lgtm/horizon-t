@@ -1,0 +1,295 @@
+//! Interactive block mining, hardness tables, tile damage accumulation, and placement rules.
+
+use std::collections::HashMap;
+use glam::Vec2;
+use terraria_core::constants::TILE_SIZE;
+use terraria_core::prelude::{ItemId, TileId, TilePos, WorldPos};
+use crate::tile::Tile;
+use crate::tile_framing::compute_tile_frame;
+use crate::world_map::WorldMap;
+
+/// Manages tile mining progress, block durability, and authentic drop tables.
+#[derive(Default)]
+pub struct TileInteractionManager {
+    /// Accumulated mining damage per tile coordinate [0..100%].
+    pub damage_map: HashMap<TilePos, i32>,
+}
+
+impl TileInteractionManager {
+    pub fn new() -> Self {
+        Self {
+            damage_map: HashMap::new(),
+        }
+    }
+
+    /// Attempts to strike/mine a tile at `pos` with a tool of `pickaxe_power` or `axe_power`.
+    /// Returns `Some((dropped_item_id, stack))` if the tile broke.
+    pub fn mine_tile(
+        &mut self,
+        world: &WorldMap,
+        pos: TilePos,
+        pickaxe_power: i32,
+        axe_power: i32,
+    ) -> Option<(ItemId, i32)> {
+        let tile = match world.get_tile(pos) {
+            Some(t) if t.is_active() => t,
+            _ => {
+                self.damage_map.remove(&pos);
+                return None;
+            }
+        };
+
+        let tile_id = tile.tile_id;
+        let is_tree = tile_id == 5;
+
+        // Tree requires axe power; standard blocks require pickaxe power
+        let effective_power = if is_tree {
+            if axe_power <= 0 {
+                return None;
+            }
+            axe_power
+        } else {
+            if pickaxe_power <= 0 && tile_id != 4 && tile_id != 3 {
+                return None;
+            }
+            if tile_id == 4 || tile_id == 3 {
+                // Torches and plants break in 1 hit
+                100
+            } else {
+                pickaxe_power
+            }
+        };
+
+        let current_damage = self.damage_map.entry(pos).or_insert(0);
+        *current_damage += effective_power;
+
+        let hardness = get_tile_hardness(tile_id);
+        let break_threshold = (hardness * 100.0) as i32;
+
+        if *current_damage >= break_threshold {
+            self.damage_map.remove(&pos);
+
+            // Clear tile from world map
+            let mut empty_tile = tile;
+            empty_tile.set_active(false);
+            empty_tile.tile_id = 0;
+            empty_tile.frame_x = -1;
+            empty_tile.frame_y = -1;
+            world.set_tile(pos, empty_tile);
+
+            // Re-frame adjacent neighbor tiles
+            update_neighbor_frames(world, pos.x, pos.y);
+
+            // Determine drop
+            let drop = get_tile_drop(tile_id);
+            return drop;
+        }
+
+        None
+    }
+
+    /// Verifies whether `tile_id` can lawfully be placed at `pos` according to Terraria placement rules.
+    pub fn can_place_tile(
+        world: &WorldMap,
+        pos: TilePos,
+        tile_id: TileId,
+        player_pos: WorldPos,
+        player_size: Vec2,
+    ) -> bool {
+        // Must be in bounds
+        if pos.x < 0 || pos.x >= world.width_tiles as i32 || pos.y < 0 || pos.y >= world.height_tiles as i32 {
+            return false;
+        }
+
+        // Target tile must be empty
+        let current_tile = match world.get_tile(pos) {
+            Some(t) => t,
+            None => return false,
+        };
+
+        if current_tile.is_active() {
+            return false;
+        }
+
+        // Solid tiles cannot intersect player's bounding box
+        let is_solid = tile_id != TileId::TORCH && tile_id != TileId::new(19); // Platform / Torch are passable
+        if is_solid {
+            let tile_px = pos.x as f32 * TILE_SIZE;
+            let tile_py = pos.y as f32 * TILE_SIZE;
+
+            let player_left = player_pos.x();
+            let player_right = player_left + player_size.x;
+            let player_top = player_pos.y();
+            let player_bottom = player_top + player_size.y;
+
+            let tile_left = tile_px;
+            let tile_right = tile_px + TILE_SIZE;
+            let tile_top = tile_py;
+            let tile_bottom = tile_py + TILE_SIZE;
+
+            let overlaps = player_left < tile_right
+                && player_right > tile_left
+                && player_top < tile_bottom
+                && player_bottom > tile_top;
+
+            if overlaps {
+                return false;
+            }
+        }
+
+        // Must attach to an adjacent solid block OR have a background wall
+        if current_tile.wall_id > 0 {
+            return true;
+        }
+
+        let neighbors = [
+            TilePos::new(pos.x, pos.y - 1), // Up
+            TilePos::new(pos.x, pos.y + 1), // Down
+            TilePos::new(pos.x - 1, pos.y), // Left
+            TilePos::new(pos.x + 1, pos.y), // Right
+        ];
+
+        neighbors.iter().any(|&npos| {
+            world.get_tile(npos).map_or(false, |t| t.is_active())
+        })
+    }
+
+    /// Places a block at `pos` in the world and automatically recalculates surrounding tile frames.
+    pub fn place_tile(world: &WorldMap, pos: TilePos, tile_id: TileId) -> bool {
+        let mut tile = world.get_tile(pos).unwrap_or(Tile::EMPTY);
+        tile.set_active(true);
+        tile.tile_id = tile_id.0;
+        tile.frame_x = -1;
+        tile.frame_y = -1;
+
+        world.set_tile(pos, tile);
+
+        // Compute frame for placed tile and neighbors
+        let (fx, fy) = compute_tile_frame(world, pos.x, pos.y);
+        tile.frame_x = fx;
+        tile.frame_y = fy;
+        world.set_tile(pos, tile);
+
+        update_neighbor_frames(world, pos.x, pos.y);
+        true
+    }
+}
+
+/// Re-computes framing for the 4 cardinal neighbors of (x, y).
+fn update_neighbor_frames(world: &WorldMap, x: i32, y: i32) {
+    let neighbors = [(x, y - 1), (x, y + 1), (x - 1, y), (x + 1, y)];
+    for (nx, ny) in neighbors {
+        let npos = TilePos::new(nx, ny);
+        if let Some(mut ntile) = world.get_tile(npos) {
+            if ntile.is_active() {
+                let (nfx, nfy) = compute_tile_frame(world, nx, ny);
+                ntile.frame_x = nfx;
+                ntile.frame_y = nfy;
+                world.set_tile(npos, ntile);
+            }
+        }
+    }
+}
+
+/// Returns authentic block hardness multiplier.
+pub fn get_tile_hardness(tile_id: u16) -> f32 {
+    match tile_id {
+        0 => 1.0,  // Dirt: 100 hits
+        1 => 1.5,  // Stone: 150 hits
+        2 => 1.0,  // Grass
+        3 => 0.0,  // Plants: instant
+        4 => 0.0,  // Torches: instant
+        5 => 1.0,  // Trees: 100 axe hits
+        6 => 1.5,  // Iron Ore
+        7 => 1.2,  // Copper Ore
+        8 => 2.0,  // Gold Ore
+        9 => 1.8,  // Silver Ore
+        10 | 11 => 1.0, // Doors
+        18 => 1.0, // Work Bench
+        19 => 0.5, // Platform
+        30 => 1.0, // Wood tile
+        _ => 1.0,
+    }
+}
+
+/// Resolves the authentic item dropped when a tile is mined.
+pub fn get_tile_drop(tile_id: u16) -> Option<(ItemId, i32)> {
+    match tile_id {
+        0 | 2 => Some((ItemId::DIRT_BLOCK, 1)),   // Dirt & Grass drop Dirt Block
+        1 => Some((ItemId::STONE_BLOCK, 1)),     // Stone drops Stone Block
+        4 => Some((ItemId::TORCH, 1)),           // Torch
+        5 => Some((ItemId::WOOD, 2)),            // Trees drop Wood
+        6 => Some((ItemId::new(11), 1)),         // Iron Ore
+        7 => Some((ItemId::new(12), 1)),         // Copper Ore
+        8 => Some((ItemId::new(13), 1)),         // Gold Ore
+        9 => Some((ItemId::new(14), 1)),         // Silver Ore
+        10 | 11 => Some((ItemId::new(25), 1)),   // Wood Door
+        18 => Some((ItemId::new(36), 1)),        // Work Bench
+        19 => Some((ItemId::new(94), 1)),        // Wood Platform
+        30 => Some((ItemId::WOOD, 1)),           // Wood tile drops Wood
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_mine_dirt_block() {
+        let world = WorldMap::new(10, 10);
+        let mut interaction = TileInteractionManager::new();
+
+        let pos = TilePos::new(3, 3);
+        let mut tile = Tile::EMPTY;
+        tile.set_active(true);
+        tile.tile_id = 0; // Dirt
+        world.set_tile(pos, tile);
+
+        // Strike with Copper Pickaxe (power 35)
+        let hit1 = interaction.mine_tile(&world, pos, 35, 0);
+        assert_eq!(hit1, None); // 35 / 100: not broken yet
+        assert_eq!(world.get_tile(pos).unwrap().is_active(), true);
+
+        let hit2 = interaction.mine_tile(&world, pos, 35, 0);
+        assert_eq!(hit2, None); // 70 / 100: not broken yet
+
+        let hit3 = interaction.mine_tile(&world, pos, 35, 0);
+        // 105 / 100: breaks!
+        assert_eq!(hit3, Some((ItemId::DIRT_BLOCK, 1)));
+        assert_eq!(world.get_tile(pos).unwrap().is_active(), false);
+    }
+
+    #[test]
+    fn test_can_place_tile_rules() {
+        let world = WorldMap::new(10, 10);
+        // Place solid ground at (5, 6)
+        let mut ground = Tile::EMPTY;
+        ground.set_active(true);
+        ground.tile_id = 1; // Stone
+        world.set_tile(TilePos::new(5, 6), ground);
+
+        let player_pos = WorldPos::new(100.0, 100.0);
+        let player_size = Vec2::new(20.0, 42.0);
+
+        // Can place directly above ground at (5, 5)
+        let can_place = TileInteractionManager::can_place_tile(
+            &world,
+            TilePos::new(5, 5),
+            TileId::DIRT,
+            player_pos,
+            player_size,
+        );
+        assert!(can_place, "Tile adjacent to ground must be placeable");
+
+        // Cannot place in empty sky at (2, 2) with no neighbors or walls
+        let floating_sky = TileInteractionManager::can_place_tile(
+            &world,
+            TilePos::new(2, 2),
+            TileId::DIRT,
+            player_pos,
+            player_size,
+        );
+        assert!(!floating_sky, "Floating sky tile without neighbors or walls cannot be placed");
+    }
+}
