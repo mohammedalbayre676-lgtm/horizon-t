@@ -11,10 +11,10 @@
 | **TASK-005** | Orchestrator | Configure Rust toolchain on host (resolving path encoding & linker configuration) | In Progress | Host toolchain verified |
 | **TASK-006** | Orchestrator | Create initial Cargo workspace and compile `apps/terraria_rust` minimal binary | Queued (M0) | `Cargo.toml` & minimal app |
 
-## Upcoming Tasks (Milestone 1: World File Compatibility)
+## Active Tasks (Milestone 1: World File Compatibility)
 
-| Task ID | Assignee | Description | Status |
-|---|---|---|---|
-| **TASK-101** | Agent 05 | Implement `.wld` header validation and decompression stream in `crates/world_format` | Planned |
-| **TASK-102** | Agent 05 | Parse tile arrays with 2-byte RLE run-length encoding into `World` chunk data | Planned |
-| **TASK-103** | Agent 05 | Write automated unit tests with synthetic and real `.wld` test fixtures | Planned |
+| Task ID | Assignee | Description | Status | Deliverable |
+|---|---|---|---|---|
+| **TASK-101** | Agent 05 | Implement `.wld` header validation and decompression stream in `crates/world_format` | Completed | `crates/world_format/src/header.rs` |
+| **TASK-102** | Agent 05 | Parse tile arrays with 2-byte RLE run-length encoding into `World` chunk data | Completed | `crates/world_format/src/tiles.rs` |
+| **TASK-103** | Agent 05 | Write automated unit tests with synthetic and real `.wld` test fixtures | Completed | `crates/world_format/src/lib.rs`, `tests/` |

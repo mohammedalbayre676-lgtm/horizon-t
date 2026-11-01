@@ -1,6 +1,6 @@
 //! 2D Orthographic camera with sub-pixel interpolation and viewport transforms.
 
-use glam::{Mat4, Vec2, Vec3};
+use glam::{Mat4, Vec2};
 use terraria_core::prelude::WorldPos;
 
 pub struct Camera2D {

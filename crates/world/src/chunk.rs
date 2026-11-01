@@ -1,7 +1,7 @@
 //! Chunk container storing 32x32 tiles (1024 tiles = 16 KB payload) with dirty flags.
 
 use serde::{Deserialize, Serialize};
-use terraria_core::prelude::{CHUNK_AREA, CHUNK_SIZE, ChunkPos, TilePos};
+use terraria_core::prelude::{CHUNK_AREA, CHUNK_SIZE, ChunkPos};
 use crate::tile::Tile;
 
 /// Chunk dirty flags for asynchronous subsystem update passes.

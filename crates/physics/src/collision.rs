@@ -1,7 +1,6 @@
 //! AABB and slope collision solver against world tile grid.
 
-use glam::Vec2;
-use terraria_core::prelude::{SlopeType, TilePos, WorldPos, AABB, TILE_SIZE};
+use terraria_core::prelude::{TilePos, WorldPos, TILE_SIZE};
 use terraria_world::prelude::{TileRegistry, WorldMap};
 use crate::body::PhysicsBody;
 
@@ -106,5 +105,37 @@ impl CollisionSolver {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use glam::Vec2;
+    use terraria_world::prelude::{Tile, TileProperties};
+    use terraria_core::prelude::TileId;
+
+    #[test]
+    fn test_vertical_collision_landing() {
+        let world = WorldMap::new(10, 10);
+        let mut registry = TileRegistry::new();
+        registry.register(TileId(1), TileProperties { solid: true, ..Default::default() });
+
+        // Place a solid tile at (5, 5) => world pixels [80, 96]
+        let mut tile = Tile::EMPTY;
+        tile.set_type(TileId(1));
+        tile.set_active(true);
+        world.set_tile(TilePos::new(5, 5), tile);
+
+        // Body right above tile: position (80, 60), size (16, 16). Falling with velocity.y = 5.0
+        let mut body = PhysicsBody::new(WorldPos::new(80.0, 60.0), Vec2::new(16.0, 16.0));
+        body.velocity.y = 5.0;
+
+        CollisionSolver::step(&mut body, &world, &registry);
+
+        // Should land on top of the tile at y = 80.0 - 16.0 = 64.0
+        assert_eq!(body.position.0.y, 64.0);
+        assert_eq!(body.velocity.y, 0.0);
+        assert!(body.on_ground);
     }
 }

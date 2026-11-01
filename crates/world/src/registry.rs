@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
-use terraria_core::prelude::{Color3b, ItemId, TileId, WallId};
+use terraria_core::prelude::{Color3b, ItemId, TileId};
 
 /// Metadata flags defining how a tile behaves in the simulation and renderer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

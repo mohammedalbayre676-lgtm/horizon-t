@@ -1,6 +1,6 @@
 //! Packet serialization framing and binary streams.
 
-use std::io::{Cursor, Read, Write};
+use std::io::Cursor;
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use thiserror::Error;
 use crate::messages::PacketId;
@@ -61,5 +61,22 @@ impl PacketEncoder {
             PacketHeader { length, packet_id },
             length as usize,
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_packet_framing_encode_decode() {
+        let payload = [0xAA, 0xBB, 0xCC];
+        let bytes = PacketEncoder::encode_packet(PacketId::PlayerInfo, &payload);
+
+        assert_eq!(bytes.len(), 6); // 2 len + 1 id + 3 payload
+        let (header, total_len) = PacketEncoder::decode_header(&bytes).unwrap().unwrap();
+        assert_eq!(total_len, 6);
+        assert_eq!(header.length, 6);
+        assert_eq!(header.packet_id, PacketId::PlayerInfo);
     }
 }

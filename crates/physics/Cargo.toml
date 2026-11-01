@@ -9,3 +9,4 @@ license.workspace = true
 terraria_core.workspace = true
 terraria_world.workspace = true
 glam.workspace = true
+serde.workspace = true

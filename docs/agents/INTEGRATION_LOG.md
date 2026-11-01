@@ -28,3 +28,17 @@ This log records every merge, code integration, and cross-subagent interface ali
     - `tests/common/physics_harness.rs` (`PhysicsHarness`, `TestEntity`, `TestTile`, `assert_approx_eq!`)
     - `tests/common/mod.rs`
 
+### Entry: 2026-11-01 — TASK-101..103 Production-Grade Terraria .wld World File Parser
+- **Agent**: Agent 05 (Terraria World File Compatibility)
+- **Status**: Completed
+- **Deliverables**:
+  - Container header validation & routing: `crates/world_format/src/header.rs` (`relogic` magic, file type 2, revision, 11 section pointers, importance bit-array).
+  - Section 1 World metadata extraction: `crates/world_format/src/header.rs` (`WorldHeader` with all modern 1.4+ fields: dimensions, seed, UUID, spawn coordinates, layers, game modes, secret seed flags, lunar state, boss defeat flags).
+  - Section 2 Column-major RLE Tile decompressor & serializer: `crates/world_format/src/tiles.rs` (4-tier packed flags, 8/16-bit tiles & walls, framing UVs, liquids including Shimmer, slopes & half-bricks, 4 wire channels, actuators, and chunk-cached batch writes).
+  - Section 3 Chest storage reader: `crates/world_format/src/chests.rs` (dynamic/40-slot capacity, ItemId, stack, prefix).
+  - Section 4 Sign reader: `crates/world_format/src/signs.rs` (coordinates and UTF-8 strings).
+  - Section 6 Tile entities parser: `crates/world_format/src/entities.rs` (11 entity subclasses including TrainingDummy, ItemFrame, LogicSensor, DisplayDoll, WeaponsRack, HatRack, FoodPlatter, Pylon, DeadCellsJar, KiteAnchor, CritterAnchor).
+  - Binary reader primitives: `crates/world_format/src/binary.rs` (.NET LEB128 7-bit encoded integers and UTF-8 string prefixes).
+  - Full world storage container: `crates/world_format/src/lib.rs` (`TerrariaWorld`, `WorldStorage` load/save with section pointer seekability).
+  - Unit and integration tests: `crates/world_format/src/lib.rs` and `crates/world_format/tests/integration_tests.rs` (20 automated tests passing with 0 warnings).
+

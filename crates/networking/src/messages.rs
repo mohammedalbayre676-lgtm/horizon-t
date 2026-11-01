@@ -27,6 +27,5 @@ pub enum PacketId {
     StrikeNpc = 28,
     ProjectileUpdate = 27,
     ChatText = 25,
-    SyncEquipment = 5,
     NetModules = 82,
 }

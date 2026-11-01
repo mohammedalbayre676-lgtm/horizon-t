@@ -78,6 +78,26 @@ impl Tile {
     };
 
     #[inline]
+    pub fn tile_type(&self) -> TileId {
+        TileId(self.tile_id)
+    }
+
+    #[inline]
+    pub fn set_type(&mut self, id: TileId) {
+        self.tile_id = id.0;
+    }
+
+    #[inline]
+    pub fn wall_type(&self) -> WallId {
+        WallId(self.wall_id)
+    }
+
+    #[inline]
+    pub fn set_wall(&mut self, id: WallId) {
+        self.wall_id = id.0;
+    }
+
+    #[inline]
     pub fn is_active(&self) -> bool {
         (self.flags & TileFlags::ACTIVE) != 0
     }

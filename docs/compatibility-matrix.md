@@ -10,8 +10,8 @@ Statuses:
 
 | Feature / Subsystem | Target Version | Status | Notes |
 |---|---|---|---|
-| **World File Detection (.wld)** | 1.4.x (v279+) | **Researching** | Agent 01 & 05 researching header/RLE schema |
-| **World Tile Unpacking (RLE)** | 1.4.x (v279+) | **Researching** | 2-byte flag decoding, framing, and walls |
+| **World File Detection (.wld)** | 1.4.x (v279-v315) | **Verified compatible** | Agent 05 implemented header validation & section routing in `crates/world_format` |
+| **World Tile Unpacking (RLE)** | 1.4.x (v279-v315) | **Verified compatible** | Agent 05 implemented 4-tier flag decoding, RLE, framing, walls, liquids, slopes |
 | **Local Asset Decoding (.xnb)** | XNA 4.0 / Reach | **Researching** | Texture2D LZX decompression & RGBA conversion |
 | **Tile Coordinates & Chunk Storage** | Native Rust | **Researching** | 16x16 px per tile, 32x32 tiles per chunk |
 | **Camera & Viewport Projection** | Native Rust | **Researching** | Orthographic 2D camera with subpixel tracking |

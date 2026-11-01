@@ -4,7 +4,6 @@ mod game_loop;
 
 use std::sync::Arc;
 use game_loop::GameTime;
-use parking_lot::RwLock;
 use terraria_core::prelude::*;
 use terraria_entities::prelude::*;
 use terraria_lighting::prelude::*;
@@ -85,12 +84,65 @@ fn main() {
     let mut state = EngineState::new();
     let mut game_time = GameTime::new();
 
-    tracing::info!("Engine initialized successfully. Running test tick loop...");
+    // Check CLI argument for .wld world file path
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() > 1 && args[1].ends_with(".wld") {
+        let world_path = &args[1];
+        tracing::info!("Loading external Terraria world file from: {}", world_path);
+        match terraria_world_format::WorldStorage::load_from_file(world_path) {
+            Ok((header, loaded_map)) => {
+                tracing::info!(
+                    "Successfully loaded world '{}' (ID: {}, Size: {}x{}, Spawn: {:?})",
+                    header.world_name, header.world_id, header.max_tiles_x, header.max_tiles_y, header.spawn_tile
+                );
+                state.world = Arc::new(loaded_map);
+            }
+            Err(e) => {
+                tracing::error!("Failed to load world file '{}': {:?}", world_path, e);
+            }
+        }
+    } else {
+        tracing::info!("No .wld file passed via arguments; testing native WorldStorage in-memory serialization...");
+        let mut save_buffer = Vec::new();
+        let header = terraria_world_format::header::WorldHeader {
+            world_name: "Horizon-T Demo World".to_string(),
+            max_tiles_x: 200,
+            max_tiles_y: 200,
+            ..Default::default()
+        };
+        let demo_world = WorldMap::new(200, 200);
+        if let Err(e) = terraria_world_format::WorldStorage::save(&mut save_buffer, &header, &demo_world) {
+            tracing::error!("Failed to serialize demo world: {:?}", e);
+        } else {
+            tracing::info!("Demo world successfully serialized to Terraria v315 format ({} bytes)", save_buffer.len());
+            let mut read_cursor = std::io::Cursor::new(save_buffer);
+            match terraria_world_format::WorldStorage::load(&mut read_cursor) {
+                Ok((loaded_header, _)) => {
+                    tracing::info!(
+                        "Terraria v315 WorldStorage verification SUCCESS: read back '{}' ({}x{})",
+                        loaded_header.world_name, loaded_header.max_tiles_x, loaded_header.max_tiles_y
+                    );
+                }
+                Err(e) => tracing::error!("Failed to deserialize verified world: {:?}", e),
+            }
+        }
+    }
 
-    // Run sample deterministic ticks
+    tracing::info!("Engine initialized successfully. Running 60 Hz deterministic simulation loop...");
+
+    // Run 60 deterministic 60 Hz ticks (1 full simulated second)
     for _ in 0..60 {
-        let alpha = game_time.step_frame(|tick| {
+        let alpha = game_time.step_simulated_frame(FIXED_DELTA_TIME, |tick| {
             state.tick(tick);
+            if tick % 10 == 0 || tick == 59 {
+                tracing::info!(
+                    "Tick #{:02}: Player pos = ({:.2}, {:.2}), falling velocity = {:.2}",
+                    tick,
+                    state.player.body.position.0.x,
+                    state.player.body.position.0.y,
+                    state.player.body.velocity.y
+                );
+            }
         });
         let _interpolated_pos = state.player_interp.evaluate(alpha);
     }

@@ -11,7 +11,7 @@
 
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
-use crate::constants::{CHUNK_SIZE_I32, TILE_SIZE, TILE_SIZE_I32};
+use crate::constants::{CHUNK_SIZE_I32, TILE_SIZE};
 
 /// Continuous world position in pixels (sub-pixel precision).
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
@@ -196,5 +196,54 @@ impl ScreenPos {
         let screen_center = viewport_size * 0.5;
         let offset_from_center = (self.0 - screen_center) / zoom;
         WorldPos(camera_pos.0 + offset_from_center)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_world_to_tile_conversion() {
+        let world = WorldPos::new(32.0, 48.0);
+        let tile = world.to_tile_pos();
+        assert_eq!(tile.x, 2);
+        assert_eq!(tile.y, 3);
+    }
+
+    #[test]
+    fn test_negative_world_to_tile_conversion() {
+        let world = WorldPos::new(-1.0, -16.0);
+        let tile = world.to_tile_pos();
+        assert_eq!(tile.x, -1);
+        assert_eq!(tile.y, -1);
+    }
+
+    #[test]
+    fn test_tile_to_chunk_conversion() {
+        let tile = TilePos::new(31, 32);
+        let chunk = tile.to_chunk_pos();
+        assert_eq!(chunk.x, 0);
+        assert_eq!(chunk.y, 1);
+
+        let in_chunk = tile.local_in_chunk();
+        assert_eq!(in_chunk, (31, 0));
+    }
+
+    #[test]
+    fn test_chunk_tile_bounds() {
+        let chunk = ChunkPos::new(2, 3);
+        assert_eq!(chunk.min_tile_pos(), TilePos::new(64, 96));
+        assert_eq!(chunk.max_tile_pos(), TilePos::new(95, 127));
+    }
+
+    #[test]
+    fn test_screen_to_world_transform() {
+        let screen = ScreenPos::new(960.0, 540.0);
+        let camera = WorldPos::new(1000.0, 2000.0);
+        let viewport = Vec2::new(1920.0, 1080.0);
+        let world = screen.to_world(camera, 1.0, viewport);
+        assert!((world.0.x - 1000.0).abs() < 1e-4);
+        assert!((world.0.y - 2000.0).abs() < 1e-4);
     }
 }

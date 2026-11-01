@@ -32,6 +32,11 @@ impl GameTime {
         Self::default()
     }
 
+    #[inline]
+    pub fn elapsed_seconds(&self) -> f32 {
+        (Instant::now() - self.start_time).as_secs_f32()
+    }
+
     /// Advances frame time and runs fixed simulation steps as needed.
     /// Returns the interpolation factor `alpha` in range [0.0..1.0] for render interpolation.
     pub fn step_frame<F>(&mut self, mut tick_fn: F) -> f32
@@ -56,6 +61,20 @@ impl GameTime {
         }
 
         // Return alpha for render state blending
+        self.accumulator / FIXED_DELTA_TIME
+    }
+
+    /// Steps simulation with an explicit delta time (e.g. for deterministic headless simulation or fixed-frame testing).
+    pub fn step_simulated_frame<F>(&mut self, dt: f32, mut tick_fn: F) -> f32
+    where
+        F: FnMut(u64),
+    {
+        self.accumulator += dt;
+        while self.accumulator >= FIXED_DELTA_TIME {
+            tick_fn(self.tick_count);
+            self.tick_count += 1;
+            self.accumulator -= FIXED_DELTA_TIME;
+        }
         self.accumulator / FIXED_DELTA_TIME
     }
 }
