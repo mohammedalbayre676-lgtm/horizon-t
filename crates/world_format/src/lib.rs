@@ -79,8 +79,8 @@ impl WorldStorage {
         // 1. Read container header and pointer table
         let format_header = FileFormatHeader::read(reader)?;
 
-        // 2. Read Section 1 (World Metadata)
-        if let Some(&sec1_pos) = format_header.section_pointers.get(1) {
+        // 2. Read Section 1 (World Metadata) - Pointer[0] in vanilla Terraria
+        if let Some(&sec1_pos) = format_header.section_pointers.get(0) {
             if sec1_pos > 0 {
                 reader.seek(SeekFrom::Start(sec1_pos as u64))?;
             }
@@ -90,8 +90,8 @@ impl WorldStorage {
         // 3. Allocate WorldMap
         let map = WorldMap::new(header.max_tiles_x as usize, header.max_tiles_y as usize);
 
-        // 4. Read Section 2 (Tiles)
-        if let Some(&sec2_pos) = format_header.section_pointers.get(2) {
+        // 4. Read Section 2 (Tiles) - Pointer[1] in vanilla Terraria
+        if let Some(&sec2_pos) = format_header.section_pointers.get(1) {
             if sec2_pos > 0 {
                 reader.seek(SeekFrom::Start(sec2_pos as u64))?;
             }
@@ -104,8 +104,8 @@ impl WorldStorage {
             &header.tile_frame_important,
         )?;
 
-        // 5. Read Section 3 (Chests)
-        let chests = if let Some(&sec3_pos) = format_header.section_pointers.get(3) {
+        // 5. Read Section 3 (Chests) - Pointer[2] in vanilla Terraria
+        let chests = if let Some(&sec3_pos) = format_header.section_pointers.get(2) {
             if sec3_pos > 0 {
                 reader.seek(SeekFrom::Start(sec3_pos as u64))?;
                 chests::read_chests(reader, header.version)?
@@ -116,8 +116,8 @@ impl WorldStorage {
             Vec::new()
         };
 
-        // 6. Read Section 4 (Signs)
-        let signs = if let Some(&sec4_pos) = format_header.section_pointers.get(4) {
+        // 6. Read Section 4 (Signs) - Pointer[3] in vanilla Terraria
+        let signs = if let Some(&sec4_pos) = format_header.section_pointers.get(3) {
             if sec4_pos > 0 {
                 reader.seek(SeekFrom::Start(sec4_pos as u64))?;
                 signs::read_signs(reader)?
@@ -128,8 +128,8 @@ impl WorldStorage {
             Vec::new()
         };
 
-        // 7. Read Section 6 (Tile Entities)
-        let entities = if let Some(&sec6_pos) = format_header.section_pointers.get(6) {
+        // 7. Read Section 6 (Tile Entities) - Pointer[5] in vanilla Terraria (Pointer[4] is NPCs)
+        let entities = if let Some(&sec6_pos) = format_header.section_pointers.get(5) {
             if sec6_pos > 0 {
                 reader.seek(SeekFrom::Start(sec6_pos as u64))?;
                 entities::read_tile_entities(reader, header.version)?
@@ -231,12 +231,12 @@ impl WorldStorage {
         };
         format_header.write(writer)?;
 
-        // 2. Section 1 (World Metadata)
-        pointers[1] = writer.stream_position()? as i32;
+        // 2. Section 1 (World Metadata) - Pointer[0]
+        pointers[0] = writer.stream_position()? as i32;
         world_data.header.write_section_1(writer)?;
 
-        // 3. Section 2 (Tiles)
-        pointers[2] = writer.stream_position()? as i32;
+        // 3. Section 2 (Tiles) - Pointer[1]
+        pointers[1] = writer.stream_position()? as i32;
         write_tiles(
             writer,
             &world_data.map,
@@ -245,16 +245,16 @@ impl WorldStorage {
             &world_data.header.tile_frame_important,
         )?;
 
-        // 4. Section 3 (Chests)
-        pointers[3] = writer.stream_position()? as i32;
+        // 4. Section 3 (Chests) - Pointer[2]
+        pointers[2] = writer.stream_position()? as i32;
         chests::write_chests(writer, &world_data.chests, world_data.header.version)?;
 
-        // 5. Section 4 (Signs)
-        pointers[4] = writer.stream_position()? as i32;
+        // 5. Section 4 (Signs) - Pointer[3]
+        pointers[3] = writer.stream_position()? as i32;
         signs::write_signs(writer, &world_data.signs)?;
 
-        // 6. Section 5 (NPCs placeholder)
-        pointers[5] = writer.stream_position()? as i32;
+        // 6. Section 5 (NPCs placeholder) - Pointer[4]
+        pointers[4] = writer.stream_position()? as i32;
         // 0 shimmered NPCs
         writer.write_i32::<LittleEndian>(0)?;
         // End of town NPCs (false boolean)
@@ -262,24 +262,26 @@ impl WorldStorage {
         // End of persistent NPCs (false boolean)
         writer.write_all(&[0u8])?;
 
-        // 7. Section 6 (Tile Entities)
-        pointers[6] = writer.stream_position()? as i32;
+        // 7. Section 6 (Tile Entities) - Pointer[5]
+        pointers[5] = writer.stream_position()? as i32;
         entities::write_tile_entities(writer, &world_data.entities, world_data.header.version)?;
 
         // 8. Sections 7-10 placeholders
-        pointers[7] = writer.stream_position()? as i32;
+        pointers[6] = writer.stream_position()? as i32;
         writer.write_i32::<LittleEndian>(0)?; // Pressure plates
 
-        pointers[8] = writer.stream_position()? as i32;
+        pointers[7] = writer.stream_position()? as i32;
         writer.write_i32::<LittleEndian>(0)?; // Town manager
 
-        pointers[9] = writer.stream_position()? as i32;
+        pointers[8] = writer.stream_position()? as i32;
         writer.write_i32::<LittleEndian>(0)?; // Bestiary kills
         writer.write_i32::<LittleEndian>(0)?; // Bestiary sights
         writer.write_i32::<LittleEndian>(0)?; // Bestiary chats
 
-        pointers[10] = writer.stream_position()? as i32;
+        pointers[9] = writer.stream_position()? as i32;
         writer.write_all(&[0u8])?; // Creative powers end
+
+        pointers[10] = writer.stream_position()? as i32;
 
         // 9. Footer
         writer.write_all(&[1u8])?; // Verification flag

@@ -89,13 +89,29 @@ fn main() {
     if args.len() > 1 && args[1].ends_with(".wld") {
         let world_path = &args[1];
         tracing::info!("Loading external Terraria world file from: {}", world_path);
-        match terraria_world_format::WorldStorage::load_from_file(world_path) {
-            Ok((header, loaded_map)) => {
+        match terraria_world_format::WorldStorage::load_full_from_file(world_path) {
+            Ok(full_world) => {
+                let h = &full_world.header;
                 tracing::info!(
                     "Successfully loaded world '{}' (ID: {}, Size: {}x{}, Spawn: {:?})",
-                    header.world_name, header.world_id, header.max_tiles_x, header.max_tiles_y, header.spawn_tile
+                    h.world_name, h.world_id, h.max_tiles_x, h.max_tiles_y, h.spawn_tile
                 );
-                state.world = Arc::new(loaded_map);
+                tracing::info!(
+                    "World details: GameMode: {}, Surface: {:.1}, RockLayer: {:.1}, Crimson: {}, Seed: '{}'",
+                    h.game_mode, h.surface_layer, h.rock_layer, h.crimson, h.world_seed
+                );
+                tracing::info!(
+                    "World containers: Loaded {} chests, {} signs, {} tile entities",
+                    full_world.chests.len(), full_world.signs.len(), full_world.entities.len()
+                );
+                if let Some(first_chest) = full_world.chests.first() {
+                    let items_count = first_chest.items.iter().filter(|i| i.stack > 0).count();
+                    tracing::info!(
+                        "First chest at ({}, {}): '{}' contains {} non-empty item slots",
+                        first_chest.x, first_chest.y, first_chest.name, items_count
+                    );
+                }
+                state.world = Arc::new(full_world.map);
             }
             Err(e) => {
                 tracing::error!("Failed to load world file '{}': {:?}", world_path, e);
