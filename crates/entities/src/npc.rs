@@ -339,7 +339,7 @@ impl Npc {
 
     /// Spawns Skeletron Head (NPC ID 35): HP 4400, Def 10 (0 spinning), Dmg 32 (64 spinning).
     pub fn new_skeletron_head(id: EntityId, pos: WorldPos) -> Self {
-        let mut npc = Self::new(id, NpcId::SKELETRON_HEAD, pos, Vec2::new(80.0, 102.0));
+        let mut npc = Self::new(id, NpcId::SKELETRON_HEAD, pos, Vec2::new(110.0, 128.0));
         npc.name = "Skeletron".to_string();
         npc.hp = 4400;
         npc.max_hp = 4400;
@@ -353,7 +353,7 @@ impl Npc {
 
     /// Spawns Skeletron Hand (NPC ID 36): HP 600, Def 14, Dmg 20.
     pub fn new_skeletron_hand(id: EntityId, pos: WorldPos, is_left: bool) -> Self {
-        let mut npc = Self::new(id, NpcId::SKELETRON_HAND, pos, Vec2::new(52.0, 52.0));
+        let mut npc = Self::new(id, NpcId::SKELETRON_HAND, pos, Vec2::new(52.0, 72.0));
         npc.name = if is_left { "Skeletron Hand (L)".to_string() } else { "Skeletron Hand (R)".to_string() };
         npc.hp = 600;
         npc.max_hp = 600;
@@ -368,7 +368,7 @@ impl Npc {
 
     /// Spawns the Dungeon Guardian (NPC ID 68): 1000 HP, 9999 Def, 9000 Dmg, ultra-fast flying charge.
     pub fn new_dungeon_guardian(id: EntityId, pos: WorldPos) -> Self {
-        let mut npc = Self::new(id, NpcId::DUNGEON_GUARDIAN, pos, Vec2::new(80.0, 102.0));
+        let mut npc = Self::new(id, NpcId::DUNGEON_GUARDIAN, pos, Vec2::new(110.0, 128.0));
         npc.name = "Dungeon Guardian".to_string();
         npc.hp = 1000;
         npc.max_hp = 1000;

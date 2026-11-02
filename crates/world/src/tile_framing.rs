@@ -155,16 +155,12 @@ pub fn is_solid_and_merges(world: &WorldMap, x: i32, y: i32, my_id: u16) -> bool
             if other_id == my_id {
                 return true;
             }
-            // Dirt (0), Stone (1), Grass (2), Mud (40) merge into each other seamlessly
-            is_soil_or_stone(my_id) && is_soil_or_stone(other_id)
+            // Non-important solid terrain tiles (Dirt, Stone, Grass, Ores, Dungeon Bricks, Wood Blocks)
+            // connect structurally so exposed-air border frames only appear on true air edges!
+            !is_frame_important(my_id) && !is_frame_important(other_id)
         }
         None => true, // Out-of-bounds acts as solid boundary
     }
-}
-
-#[inline]
-fn is_soil_or_stone(id: u16) -> bool {
-    matches!(id, 0 | 1 | 2 | 23 | 25 | 40 | 53 | 60 | 70 | 116 | 117)
 }
 
 /// Identifies tiles that use explicit saved frames (furniture, trees, torches, doors, ambient objects, etc.)
@@ -179,20 +175,31 @@ pub fn is_frame_important(tile_id: u16) -> bool {
         | 12 // Heart Crystal
         | 13 // Bottles / alchemy
         | 14 | 15 | 16 | 17 | 18 // Furniture: Tables, Chairs, Anvils, Furnaces, Workbenches
+        | 19 // Platforms
         | 20 // Saplings
         | 21 // Chests
         | 24 // Cobweb
         | 26 // Demon Altar
+        | 27 // Sunflower
         | 28 // Pots
+        | 29 // Piggy Bank
         | 31 // Shadow Orb
         | 33 | 34 | 35 | 36 // Chandeliers, Lanterns
         | 42 // Lanterns
+        | 55 // Sign
+        | 61 // Jungle Plants
+        | 71 // Glowing Mushroom
+        | 72 // Giant Mushroom
         | 73 // Tall Plants
+        | 74 // Jungle Tall Plants
+        | 78 // Clay Pot
         | 79 // Beds
         | 82 | 83 | 84 // Herbs
+        | 85 // Tombstone
         | 105 // Statues
-        | 167 // Ambient / decorative
+        | 165 // Ambient Stalactites
         | 185 // Small ambient rocks & debris
+        | 186 // Large ambient piles
         | 187 // Stalactites & decorative foliage
     )
 }

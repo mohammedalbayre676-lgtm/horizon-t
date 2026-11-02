@@ -575,15 +575,156 @@ impl EngineState {
             self.player.body.gravity = 0.4;
         }
 
-        // Left Click: Weapon Swing, Ranged Firing, or Mining
+        // Left Click: Interactive Screen-Space UI Clicks, Weapon Swing, Ranged Firing, or Mining
         if input_state.mouse_left && input_state.mine_cooldown == 0 {
-            let active_item_id = self.player.inventory.active_item().id;
-            let is_melee_weapon = match active_item_id.0 {
-                3507 | 24 => true, // Copper Broadsword, Wooden Sword
-                _ => false,
-            };
+            let cx = input_state.cursor_screen_pos.x;
+            let cy = input_state.cursor_screen_pos.y;
+            let mut ui_handled = false;
 
-            if is_melee_weapon {
+            // 1. Hotbar Slot Click (20..480, 20..62)
+            if (20.0..=62.0).contains(&cy) && (20.0..=20.0 + 10.0 * 46.0).contains(&cx) {
+                let rel_x = cx - 20.0;
+                let slot_idx = (rel_x / 46.0) as usize;
+                if slot_idx < 10 && (rel_x % 46.0) <= 42.0 {
+                    self.player.inventory.select_slot(slot_idx);
+                    input_state.mine_cooldown = 12;
+                    ui_handled = true;
+                }
+            }
+
+            // 2. Active NPC Dialogue Buttons & Shop Slots
+            if !ui_handled {
+                if let Some(id) = self.active_dialogue_npc {
+                    if let Some(npc) = self.entities.npcs.iter().find(|n| n.id == id) {
+                        let has_shop = matches!(npc.npc_type.0, 17 | 19 | 38);
+                        let has_heal = npc.npc_type.0 == 18;
+                        let has_curse = npc.npc_type.0 == 37 && !self.is_daytime;
+
+                        let win_w = 420.0;
+                        let win_x = (camera.viewport_size.x - win_w) * 0.5;
+                        let win_y = 70.0;
+                        let btn_y = win_y + 68.0;
+                        let btn_h = 24.0;
+
+                        if cy >= btn_y && cy <= btn_y + btn_h {
+                            let mut btn_x = win_x + 12.0;
+                            if has_shop {
+                                if cx >= btn_x && cx <= btn_x + 65.0 {
+                                    input_state.dialogue_action_requested = Some(DialogueAction::ToggleShop);
+                                    input_state.mine_cooldown = 15;
+                                    ui_handled = true;
+                                }
+                                btn_x += 75.0;
+                            }
+                            if !ui_handled && has_heal {
+                                if cx >= btn_x && cx <= btn_x + 65.0 {
+                                    input_state.dialogue_action_requested = Some(DialogueAction::Heal);
+                                    input_state.mine_cooldown = 15;
+                                    ui_handled = true;
+                                }
+                                btn_x += 75.0;
+                            }
+                            if !ui_handled && has_curse {
+                                if cx >= btn_x && cx <= btn_x + 65.0 {
+                                    input_state.dialogue_action_requested = Some(DialogueAction::Curse);
+                                    input_state.mine_cooldown = 15;
+                                    ui_handled = true;
+                                }
+                                btn_x += 75.0;
+                            }
+                            // Help Button
+                            if !ui_handled && cx >= btn_x && cx <= btn_x + 60.0 {
+                                input_state.dialogue_action_requested = Some(DialogueAction::NextTip);
+                                input_state.mine_cooldown = 15;
+                                ui_handled = true;
+                            }
+                            // Close Button
+                            let close_x = win_x + win_w - 72.0;
+                            if !ui_handled && cx >= close_x && cx <= close_x + 60.0 {
+                                input_state.dialogue_action_requested = Some(DialogueAction::Close);
+                                input_state.mine_cooldown = 15;
+                                ui_handled = true;
+                            }
+                        }
+
+                        // Shop Grid Slots Click
+                        if !ui_handled && self.show_shop && has_shop {
+                            let shop_w = 420.0;
+                            let shop_x = (camera.viewport_size.x - shop_w) * 0.5;
+                            let shop_y = 180.0;
+                            for idx in 0..8 {
+                                let col = (idx % 4) as f32;
+                                let row = (idx / 4) as f32;
+                                let sx = shop_x + 14.0 + col * 48.0;
+                                let sy = shop_y + 10.0 + row * 52.0;
+                                if cx >= sx && cx <= sx + 42.0 && cy >= sy && cy <= sy + 42.0 {
+                                    input_state.shop_buy_slot_requested = Some(idx);
+                                    input_state.mine_cooldown = 15;
+                                    ui_handled = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Open Chest Action Buttons (Loot All, Deposit All, Quick Stack)
+            if !ui_handled && self.open_chest_idx.is_some() {
+                let btn_x = 20.0 + 10.0 * 42.0 + 8.0;
+                if cx >= btn_x && cx <= btn_x + 92.0 {
+                    for i in 0..3 {
+                        let by = 75.0 + (i as f32) * 32.0;
+                        if cy >= by && cy <= by + 24.0 {
+                            match i {
+                                0 => input_state.loot_all_requested = true,
+                                1 => input_state.deposit_all_requested = true,
+                                _ => input_state.quick_stack_requested = true,
+                            }
+                            input_state.mine_cooldown = 15;
+                            ui_handled = true;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 4. Crafting Menu Row Click
+            if !ui_handled && input_state.show_crafting && (26.0..=264.0).contains(&cx) {
+                let stations = terraria_crafting::prelude::RecipeRegistry::detect_nearby_stations(
+                    &self.world,
+                    self.player.body.position,
+                );
+                let available = self
+                    .crafting_registry
+                    .available_recipes(&self.player.inventory, &stations);
+                for idx in 0..4 {
+                    let row_y = 75.0 + 24.0 + (idx as f32) * 32.0;
+                    if cy >= row_y - 2.0 && cy <= row_y + 24.0 {
+                        if let Some(recipe) = available.get(idx).or_else(|| available.first()) {
+                            let crafted = self.crafting_registry.craft(
+                                recipe,
+                                &mut self.player.inventory,
+                                &stations,
+                                9999,
+                            );
+                            if crafted {
+                                self.audio.play(SoundId::Coins);
+                            }
+                        }
+                        input_state.mine_cooldown = 15;
+                        ui_handled = true;
+                        break;
+                    }
+                }
+            }
+
+            let active_item_id = self.player.inventory.active_item().id;
+            let is_melee_weapon = matches!(active_item_id.0, 3507 | 24); // Copper Broadsword, Wooden Sword
+
+            if ui_handled {
+                // Handled by screen-space UI button/slot click
+            } else if is_melee_weapon {
                 if self.player.item_animation_ticks == 0 {
                     self.player.item_animation_ticks = 18;
                     input_state.mine_cooldown = 14;
@@ -1075,9 +1216,6 @@ impl EngineState {
                     );
                     if can_place {
                         TileInteractionManager::place_tile(&self.world, target_pos, TileId::new(21));
-                        TileInteractionManager::place_tile(&self.world, TilePos::new(target_tx + 1, target_ty), TileId::new(21));
-                        TileInteractionManager::place_tile(&self.world, TilePos::new(target_tx, target_ty + 1), TileId::new(21));
-                        TileInteractionManager::place_tile(&self.world, TilePos::new(target_tx + 1, target_ty + 1), TileId::new(21));
                         self.chests.push(terraria_world_format::Chest {
                             x: target_tx,
                             y: target_ty,
@@ -1091,13 +1229,17 @@ impl EngineState {
                         tracing::info!("Placed Chest at {:?}", target_pos);
                     }
                 } else {
-                    // 4. Standard Block Placement
+                    // 4. Standard Block & Multi-Tile Furniture Placement
                     let place_tile_id: Option<TileId> = match active_item.id.0 {
                         2 => Some(TileId::DIRT),       // Dirt Block -> Tile 0
                         3 => Some(TileId::STONE),      // Stone Block -> Tile 1
                         9 => Some(TileId::new(30)),    // Wood -> Wood Tile 30
                         8 => Some(TileId::TORCH),      // Torch -> Tile 4
-                        36 => Some(TileId::new(18)),   // Work Bench -> Tile 18
+                        25 => Some(TileId::new(10)),   // Wooden Door -> Tile 10 (1x3)
+                        32 => Some(TileId::new(14)),   // Wooden Table -> Tile 14 (3x2)
+                        34 => Some(TileId::new(15)),   // Wooden Chair -> Tile 15 (1x2)
+                        35 => Some(TileId::new(16)),   // Iron Anvil -> Tile 16 (2x1)
+                        36 => Some(TileId::new(18)),   // Work Bench -> Tile 18 (2x1)
                         94 => Some(TileId::PLATFORMS), // Platform -> Tile 19
                         87 => Some(TileId::new(29)),   // Piggy Bank -> Tile 29
                         _ => None,
@@ -1696,7 +1838,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             state.world.set_tile(TilePos::new(p_tile.x + dx, p_tile.y - 12), t);
         }
         // Background Dungeon Wall inside archway
-        for dy in -11..=-1 {
+        for dy in -11..=0 {
             for dx in -10..=10 {
                 let mut t = state.world.get_tile(TilePos::new(p_tile.x + dx, p_tile.y + dy)).unwrap_or(terraria_world::tile::Tile::EMPTY);
                 t.wall_id = 7;
@@ -1711,17 +1853,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             state.world.set_tile(TilePos::new(p_tile.x + dx, p_tile.y), spike);
         }
 
-        // Torches lighting the entrance
+        // Torches lighting the entrance (mounted on interior of dungeon walls)
         let mut torch = terraria_world::tile::Tile::EMPTY;
         torch.set_active(true);
         torch.set_type(TileId(4));
+        torch.wall_id = 7;
+        torch.frame_x = 0;
+        torch.frame_y = 0;
         state.world.set_tile(TilePos::new(p_tile.x - 10, p_tile.y - 6), torch);
         state.world.set_tile(TilePos::new(p_tile.x + 10, p_tile.y - 6), torch);
 
         // 2. Spawn Skeletron Boss (Head + Left Hand + Right Hand)
         let skel_pos = WorldPos::new(
-            p_pos.x() + 30.0,
-            p_pos.y() - 140.0,
+            p_pos.x() + 20.0,
+            p_pos.y() - 155.0,
         );
         let (head_id, left_id, right_id) = state.entities.spawn_skeletron(skel_pos);
         if let Some(head) = state.entities.npcs.iter_mut().find(|n| n.id == head_id) {
@@ -1729,39 +1874,41 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             head.max_hp = 4400;
         }
         if let Some(left) = state.entities.npcs.iter_mut().find(|n| n.id == left_id) {
-            left.body.position = WorldPos::new(skel_pos.x() - 95.0, skel_pos.y() + 60.0);
+            left.body.position = WorldPos::new(skel_pos.x() - 105.0, skel_pos.y() + 65.0);
         }
         if let Some(right) = state.entities.npcs.iter_mut().find(|n| n.id == right_id) {
-            right.body.position = WorldPos::new(skel_pos.x() + 115.0, skel_pos.y() + 70.0);
+            right.body.position = WorldPos::new(skel_pos.x() + 145.0, skel_pos.y() + 70.0);
         }
 
-        // Old Man (NPC 37) standing at dungeon entrance
+        // Old Man (NPC 37) standing flush on the dungeon floor (`y = (p_tile.y + 1) * 16.0 - 40.0`)
+        let floor_world_y = ((p_tile.y + 1) as f32) * TILE_SIZE;
         let old_man_pos = WorldPos::new(
             (p_tile.x - 6) as f32 * TILE_SIZE,
-            (p_tile.y - 3) as f32 * TILE_SIZE,
+            floor_world_y - 40.0,
         );
         let old_man_id = state.entities.spawn_old_man(old_man_pos);
 
-        // Angry Bones (NPC 31) approaching
+        // Angry Bones (NPC 31) approaching flush on the dungeon floor
         let bones_pos = WorldPos::new(
             (p_tile.x + 8) as f32 * TILE_SIZE,
-            (p_tile.y - 3) as f32 * TILE_SIZE,
+            floor_world_y - 40.0,
         );
         state.entities.spawn_angry_bones(bones_pos);
 
         // Active Magic Projectiles in flight
+        let player_draw_x = (p_tile.x - 2) as f32 * TILE_SIZE;
         // Space Gun Laser beam
         state.entities.spawn_laser(
             EntityId(0),
-            WorldPos::new(p_pos.x() + 24.0, p_pos.y() + 10.0),
+            WorldPos::new(player_draw_x + 30.0, floor_world_y - 28.0),
             Vec2::new(10.0, -3.0),
             21,
             0.5,
         );
-        // Water Bolt bouncing
+        // Water Bolt bouncing toward Angry Bones
         state.entities.spawn_water_bolt(
             EntityId(0),
-            WorldPos::new(p_pos.x() + 70.0, p_pos.y() - 20.0),
+            WorldPos::new(player_draw_x + 95.0, floor_world_y - 34.0),
             Vec2::new(4.0, -3.5),
             24,
             5.0,
@@ -1789,10 +1936,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         state.player.inventory.slots[7] = Item::new(ItemId::new(73), 12); // Gold coins
         state.player.inventory.select_slot(0);
 
-        // Position player in the scene facing right toward Skeletron
+        // Position player flush on the dungeon floor facing right toward Skeletron
         state.player.body.position = WorldPos::new(
             (p_tile.x - 2) as f32 * TILE_SIZE,
-            (p_tile.y - 3) as f32 * TILE_SIZE,
+            floor_world_y - PLAYER_HEIGHT,
         );
         state.player.direction = terraria_core::prelude::Direction::Right;
         camera.position = WorldPos::new(state.player.body.position.x() + 40.0, state.player.body.position.y() - 40.0);
@@ -1826,6 +1973,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             shop_items: None,
             housing_query: None,
             ambient_tint: [0.75, 0.78, 0.95, 1.0],
+            is_daytime: state.is_daytime,
         };
 
         match renderer.render_to_rgba(
@@ -2264,6 +2412,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         shop_items: shop_items_vec.as_deref(),
                         housing_query,
                         ambient_tint: state.current_biome.ambient_tint(),
+                        is_daytime: state.is_daytime,
                     };
 
                     // 8. Render complete scene
@@ -2312,25 +2461,57 @@ mod tests {
     fn test_inspect_npcs() {
         let user_profile = std::env::var("USERPROFILE").unwrap_or_default();
         for name in &[
-            "NPC_1", "NPC_2", "NPC_3", "NPC_4", "NPC_5", "Tiles_21", "Item_43", "Item_53",
-            "Item_54", "Item_49", "Item_89", "Item_80", "Item_76",
-            "NPC_21", "NPC_49", "NPC_10", "NPC_11", "NPC_12", "Projectile_13", "Chain", "Item_84",
-            "NPC_22", "NPC_17", "NPC_18", "NPC_19",
+            "NPC_1", "NPC_2", "NPC_3", "NPC_4", "NPC_5", "NPC_10", "NPC_11", "NPC_12",
+            "NPC_17", "NPC_18", "NPC_19", "NPC_21", "NPC_22", "NPC_31", "NPC_32", "NPC_34",
+            "NPC_35", "NPC_36", "NPC_37", "NPC_38", "NPC_49", "NPC_68", "Arm_Bone",
+            "Wall_1", "Wall_2", "Wall_4", "Wall_7",
+            "Tiles_0", "Tiles_1", "Tiles_2", "Tiles_3", "Tiles_4", "Tiles_5",
+            "Tiles_10", "Tiles_11", "Tiles_14", "Tiles_15", "Tiles_16", "Tiles_18", "Tiles_19", "Tiles_21", "Tiles_28", "Tiles_41", "Tiles_48",
+            "Heart", "Heart2", "Mana", "Chain",
+            "Armor_Head_1", "Armor_Head_2", "Armor_Head_3", "Armor_Head_4", "Armor_Head_5", "Armor_Head_10",
+            "Armor_Body_1", "Armor_Body_2", "Armor_Body_3", "Armor_Body_4", "Armor_Body_5", "Armor_Body_10",
+            "Armor_Legs_1", "Armor_Legs_2", "Armor_Legs_3", "Armor_Legs_4", "Armor_Legs_5", "Armor_Legs_10",
         ] {
-            let path = if name.starts_with("Item_") || name.starts_with("NPC_") || name.starts_with("Tiles_") || name.starts_with("Projectile_") || *name == "Chain" {
-                format!(
-                    r"{}\Desktop\Terraria\Content\Images\{}.xnb",
-                    user_profile, name
-                )
-            } else {
-                format!(
-                    r"{}\Desktop\Terraria\Content\Sounds\{}.xnb",
-                    user_profile, name
-                )
-            };
+            let path = format!(
+                r"{}\Desktop\Terraria\Content\Images\{}.xnb",
+                user_profile, name
+            );
             if let Ok(bytes) = std::fs::read(&path) {
-                let tex = terraria_asset_loader::prelude::XnbReader::read_texture(&bytes).unwrap();
-                println!("{}.xnb dimensions: {}x{}", name, tex.width, tex.height);
+                if let Ok(tex) = terraria_asset_loader::prelude::XnbReader::read_texture(&bytes) {
+                    println!("{}.xnb dimensions: {}x{}", name, tex.width, tex.height);
+                    if name.starts_with("Wall_") {
+                        // Check which 36x36 cells have 100% opaque 16x16 center at (+8, +8)
+                        let mut full_cells = Vec::new();
+                        for ry in 0..5 {
+                            let mut row_str = String::new();
+                            for rx in 0..13 {
+                                let cx = rx * 36 + 8;
+                                let cy = ry * 36 + 8;
+                                let mut all_opaque = true;
+                                for dy in 0..16 {
+                                    for dx in 0..16 {
+                                        let idx = ((cy + dy) * tex.width + (cx + dx)) as usize * 4;
+                                        if tex.pixels[idx + 3] < 200 {
+                                            all_opaque = false;
+                                        }
+                                    }
+                                }
+                                row_str.push(if all_opaque { '#' } else { '.' });
+                            }
+                            full_cells.push(row_str);
+                        }
+                        println!("  {} FULL 16x16 opaque at (+8,+8): {:?}", name, full_cells);
+                    }
+                    if *name == "Arm_Bone" {
+                        // Check alpha along y=0..98 at x=13
+                        let mut y_str = String::new();
+                        for y in 0..tex.height {
+                            let idx = (y * tex.width + 13) as usize * 4;
+                            y_str.push(if tex.pixels[idx + 3] > 0 { '#' } else { '.' });
+                        }
+                        println!("  Arm_Bone vertical profile: {}", y_str);
+                    }
+                }
             }
         }
     }
@@ -3639,5 +3820,73 @@ mod tests {
             state.entities.npcs.iter().any(|n| n.npc_type.0 == 38 && n.active),
             "Clothier must arrive after Skeletron is defeated when vacant house exists"
         );
+    }
+
+    #[test]
+    fn test_comprehensive_bug_fixes_verification() {
+        // 1. Verify UI/Armor/Boss asset coverage in AssetManager
+        let mut manager = AssetManager::new(None);
+        let _ = manager.load_essential_assets();
+        assert!(manager.atlas.get("Heart").is_some(), "Heart.xnb must be in atlas");
+        assert!(manager.atlas.get("Heart2").is_some(), "Heart2.xnb must be in atlas");
+        assert!(manager.atlas.get("Mana").is_some(), "Mana.xnb must be in atlas");
+        assert!(manager.atlas.get("Arm_Bone").is_some(), "Arm_Bone.xnb must be in atlas");
+        assert!(manager.atlas.get("Armor_Head_5").is_some(), "Meteor Helmet sheet must be in atlas");
+        assert!(manager.atlas.get("Armor_Legs_5").is_some(), "Meteor Leggings sheet must be in atlas");
+
+        // 2. Verify multi-tile furniture placement sets proper sub-tile frame_x, frame_y
+        let world = WorldMap::new(40, 40);
+        // Place a 2x2 Chest (Tile 21) at (10, 10)
+        TileInteractionManager::place_tile(&world, TilePos::new(10, 10), TileId::new(21));
+        assert_eq!(world.get_tile(TilePos::new(10, 10)).unwrap().frame_x, 0);
+        assert_eq!(world.get_tile(TilePos::new(10, 10)).unwrap().frame_y, 0);
+        assert_eq!(world.get_tile(TilePos::new(11, 10)).unwrap().frame_x, 18);
+        assert_eq!(world.get_tile(TilePos::new(11, 10)).unwrap().frame_y, 0);
+        assert_eq!(world.get_tile(TilePos::new(10, 11)).unwrap().frame_x, 0);
+        assert_eq!(world.get_tile(TilePos::new(10, 11)).unwrap().frame_y, 18);
+        assert_eq!(world.get_tile(TilePos::new(11, 11)).unwrap().frame_x, 18);
+        assert_eq!(world.get_tile(TilePos::new(11, 11)).unwrap().frame_y, 18);
+
+        // Place a 1x3 Closed Door (Tile 10) at base (15, 10) -> spans y = 8..=10
+        TileInteractionManager::place_tile(&world, TilePos::new(15, 10), TileId::new(10));
+        assert_eq!(world.get_tile(TilePos::new(15, 8)).unwrap().frame_y, 0);
+        assert_eq!(world.get_tile(TilePos::new(15, 9)).unwrap().frame_y, 18);
+        assert_eq!(world.get_tile(TilePos::new(15, 10)).unwrap().frame_y, 36);
+
+        // 3. Verify upward tree cascade when chopping tree base
+        let mut trunk = Tile::EMPTY;
+        trunk.set_active(true);
+        trunk.set_type(TileId::TREE);
+        for y in 15..=20 {
+            world.set_tile(TilePos::new(20, y), trunk);
+        }
+        let mut interaction = TileInteractionManager::new();
+        // Chop the base at (20, 20) with 35 axe power (3 hits to exceed 100 hardness)
+        let _ = interaction.mine_tile(&world, TilePos::new(20, 20), 0, 35);
+        let _ = interaction.mine_tile(&world, TilePos::new(20, 20), 0, 35);
+        let drop = interaction.mine_tile(&world, TilePos::new(20, 20), 0, 35);
+        assert!(drop.is_some(), "Tree base should break after 3 axe swings");
+        let (drop_id, drop_count) = drop.unwrap();
+        assert_eq!(drop_id, ItemId::new(9), "Must drop Wood");
+        assert!(drop_count > 3, "Must award bonus wood from cascaded upper trunk tiles");
+        for y in 15..=20 {
+            assert!(
+                !world.get_tile(TilePos::new(20, y)).unwrap().is_active(),
+                "Tree trunk tile at y={} must be cleared by upward cascade",
+                y
+            );
+        }
+
+        // 4. Verify interactive screen-space UI clicks (Hotbar & Dialogue)
+        let mut state = EngineState::new(50, 50);
+        let mut input_state = InputState::default();
+        let default_input = PlayerInput::default();
+        let camera = Camera2D::new(Vec2::new(1600.0, 900.0));
+
+        // Click Hotbar Slot 3 (index 2: x in 20 + 2*46 .. 20 + 2*46 + 42 = 112..154, y in 20..62)
+        input_state.mouse_left = true;
+        input_state.cursor_screen_pos = Vec2::new(125.0, 35.0);
+        state.tick(1, &default_input, &mut input_state, &camera);
+        assert_eq!(state.player.inventory.selected_slot, 2, "Clicking hotbar slot 3 must select index 2");
     }
 }

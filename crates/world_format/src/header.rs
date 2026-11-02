@@ -34,9 +34,22 @@ impl Default for FileFormatHeader {
             revision: 1,
             is_favorite: false,
             section_pointers: vec![0; SECTION_POINTER_COUNT],
-            tile_frame_important: vec![false; 693],
+            tile_frame_important: default_tile_frame_important(),
         }
     }
+}
+
+pub fn default_tile_frame_important() -> Vec<bool> {
+    let mut v = vec![false; 693];
+    for id in [
+        3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 26, 27, 28, 29, 31, 33, 34,
+        35, 36, 42, 55, 61, 71, 72, 73, 74, 78, 79, 82, 83, 84, 85, 105, 165, 185, 186, 187,
+    ] {
+        if id < v.len() {
+            v[id] = true;
+        }
+    }
+    v
 }
 
 impl FileFormatHeader {
@@ -328,7 +341,7 @@ impl Default for WorldHeader {
             silver_tier_ore: 9,
             gold_tier_ore: 8,
             section_pointers: vec![0; SECTION_POINTER_COUNT],
-            tile_frame_important: vec![false; 693],
+            tile_frame_important: default_tile_frame_important(),
         }
     }
 }

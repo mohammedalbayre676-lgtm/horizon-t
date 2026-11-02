@@ -286,14 +286,38 @@ impl AssetManager {
             let _ = self.atlas.insert("Chain", &tex);
         }
 
-        // Mana Star UI sprite
-        if let Ok(tex) = self.load_xnb_texture("Mana") {
-            let _ = self.atlas.insert("Mana", &tex);
+        // Mana Star & Life Heart UI sprites
+        for ui_name in &["Mana", "Heart", "Heart2", "Arm_Bone"] {
+            if let Ok(tex) = self.load_xnb_texture(ui_name) {
+                let _ = self.atlas.insert(ui_name, &tex);
+            }
         }
 
-        // Skeletron arm bone sprite
-        if let Ok(tex) = self.load_xnb_texture("Arm_Bone") {
-            let _ = self.atlas.insert("Arm_Bone", &tex);
+        // Armor Head & Legs sprites for equipped armor visuals
+        for armor_name in &[
+            "Armor_Head_1",
+            "Armor_Head_2",
+            "Armor_Head_3",
+            "Armor_Head_4",
+            "Armor_Head_5",
+            "Armor_Head_7",
+            "Armor_Head_10",
+            "Armor_Legs_1",
+            "Armor_Legs_2",
+            "Armor_Legs_3",
+            "Armor_Legs_4",
+            "Armor_Legs_5",
+            "Armor_Legs_7",
+            "Armor_Legs_10",
+        ] {
+            if let Ok(tex) = self.load_xnb_texture(armor_name) {
+                let _ = self.atlas.insert(armor_name, &tex);
+            }
+        }
+
+        // Also preload common ore & material items (1..=50) so no item renders as a white square
+        for id in [1u16, 11, 12, 13, 14, 15, 16, 18, 26, 27, 30, 31, 33, 37, 38, 41, 44, 45, 46, 50] {
+            self.load_item_if_exists(id);
         }
 
         Ok(())

@@ -134,8 +134,49 @@ impl TileInteractionManager {
             // Re-frame adjacent neighbor tiles
             update_neighbor_frames(world, pos.x, pos.y);
 
+            // Cascade upward if a tree trunk (Tile 5) or the ground supporting a tree was broken
+            let mut extra_wood = 0;
+            let mut check_y = pos.y - 1;
+            while check_y >= 0 {
+                let above_pos = TilePos::new(pos.x, check_y);
+                if let Some(above_tile) = world.get_tile(above_pos) {
+                    if above_tile.is_active() && above_tile.tile_id == 5 {
+                        let mut cleared = above_tile;
+                        cleared.set_active(false);
+                        cleared.tile_id = 0;
+                        cleared.frame_x = -1;
+                        cleared.frame_y = -1;
+                        world.set_tile(above_pos, cleared);
+                        extra_wood += 2;
+                        // Also clear left/right tree branches or roots attached to this trunk tile
+                        for branch_dx in [-1, 1] {
+                            let bpos = TilePos::new(pos.x + branch_dx, check_y);
+                            if let Some(btile) = world.get_tile(bpos) {
+                                if btile.is_active() && btile.tile_id == 5 {
+                                    let mut bcleared = btile;
+                                    bcleared.set_active(false);
+                                    bcleared.tile_id = 0;
+                                    bcleared.frame_x = -1;
+                                    bcleared.frame_y = -1;
+                                    world.set_tile(bpos, bcleared);
+                                    extra_wood += 1;
+                                }
+                            }
+                        }
+                        check_y -= 1;
+                    } else {
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+
             // Determine drop
             let drop = get_tile_drop(tile_id);
+            if is_tree && extra_wood > 0 {
+                return Some((ItemId::WOOD, 2 + extra_wood));
+            }
             return drop;
         }
 
@@ -212,24 +253,131 @@ impl TileInteractionManager {
             .any(|&npos| world.get_tile(npos).is_some_and(|t| t.is_active()))
     }
 
-    /// Places a block at `pos` in the world and automatically recalculates surrounding tile frames.
+    /// Places a block or multi-tile furniture object at `pos` in the world and automatically sets frames.
     pub fn place_tile(world: &WorldMap, pos: TilePos, tile_id: TileId) -> bool {
-        let mut tile = world.get_tile(pos).unwrap_or(Tile::EMPTY);
-        tile.set_active(true);
-        tile.tile_id = tile_id.0;
-        tile.frame_x = -1;
-        tile.frame_y = -1;
+        match tile_id.0 {
+            // Torch (1x1 frame-important)
+            4 => {
+                let mut t = world.get_tile(pos).unwrap_or(Tile::EMPTY);
+                t.set_active(true);
+                t.tile_id = 4;
+                t.frame_x = 0;
+                t.frame_y = 0;
+                world.set_tile(pos, t);
+                true
+            }
+            // Platform (1x1 frame-important)
+            19 => {
+                let mut t = world.get_tile(pos).unwrap_or(Tile::EMPTY);
+                t.set_active(true);
+                t.tile_id = 19;
+                t.frame_x = 0;
+                t.frame_y = 0;
+                world.set_tile(pos, t);
+                true
+            }
+            // Closed Door (1x3 multi-tile)
+            10 => {
+                for dy in 0..3 {
+                    let p = TilePos::new(pos.x, pos.y - (2 - dy));
+                    let mut t = world.get_tile(p).unwrap_or(Tile::EMPTY);
+                    t.set_active(true);
+                    t.tile_id = 10;
+                    t.frame_x = 0;
+                    t.frame_y = (dy * 18) as i16;
+                    world.set_tile(p, t);
+                }
+                true
+            }
+            // Chair (1x2 multi-tile)
+            15 => {
+                for dy in 0..2 {
+                    let p = TilePos::new(pos.x, pos.y - (1 - dy));
+                    let mut t = world.get_tile(p).unwrap_or(Tile::EMPTY);
+                    t.set_active(true);
+                    t.tile_id = 15;
+                    t.frame_x = 0;
+                    t.frame_y = (dy * 18) as i16;
+                    world.set_tile(p, t);
+                }
+                true
+            }
+            // Work Bench (2x1 multi-tile)
+            18 => {
+                for dx in 0..2 {
+                    let p = TilePos::new(pos.x + dx, pos.y);
+                    let mut t = world.get_tile(p).unwrap_or(Tile::EMPTY);
+                    t.set_active(true);
+                    t.tile_id = 18;
+                    t.frame_x = (dx * 18) as i16;
+                    t.frame_y = 0;
+                    world.set_tile(p, t);
+                }
+                true
+            }
+            // Anvil (2x1 multi-tile)
+            16 => {
+                for dx in 0..2 {
+                    let p = TilePos::new(pos.x + dx, pos.y);
+                    let mut t = world.get_tile(p).unwrap_or(Tile::EMPTY);
+                    t.set_active(true);
+                    t.tile_id = 16;
+                    t.frame_x = (dx * 18) as i16;
+                    t.frame_y = 0;
+                    world.set_tile(p, t);
+                }
+                true
+            }
+            // Table (3x2 multi-tile)
+            14 => {
+                for dy in 0..2 {
+                    for dx in 0..3 {
+                        let p = TilePos::new(pos.x + dx, pos.y - (1 - dy));
+                        let mut t = world.get_tile(p).unwrap_or(Tile::EMPTY);
+                        t.set_active(true);
+                        t.tile_id = 14;
+                        t.frame_x = (dx * 18) as i16;
+                        t.frame_y = (dy * 18) as i16;
+                        world.set_tile(p, t);
+                    }
+                }
+                true
+            }
+            // Chest (2x2 multi-tile)
+            21 => {
+                for dy in 0..2 {
+                    for dx in 0..2 {
+                        let p = TilePos::new(pos.x + dx, pos.y + dy);
+                        let mut t = world.get_tile(p).unwrap_or(Tile::EMPTY);
+                        t.set_active(true);
+                        t.tile_id = 21;
+                        t.frame_x = (dx * 18) as i16;
+                        t.frame_y = (dy * 18) as i16;
+                        world.set_tile(p, t);
+                    }
+                }
+                true
+            }
+            // Standard 1x1 terrain block
+            _ => {
+                let mut tile = world.get_tile(pos).unwrap_or(Tile::EMPTY);
+                tile.set_active(true);
+                tile.tile_id = tile_id.0;
+                tile.frame_x = -1;
+                tile.frame_y = -1;
 
-        world.set_tile(pos, tile);
+                world.set_tile(pos, tile);
 
-        // Compute frame for placed tile and neighbors
-        let (fx, fy) = compute_tile_frame(world, pos.x, pos.y);
-        tile.frame_x = fx;
-        tile.frame_y = fy;
-        world.set_tile(pos, tile);
+                // Compute frame for placed tile and neighbors
+                let (fx, fy) = compute_tile_frame(world, pos.x, pos.y);
+                tile.frame_x = fx;
+                tile.frame_y = fy;
+                world.set_tile(pos, tile);
 
-        update_neighbor_frames(world, pos.x, pos.y);
-        true
+                update_neighbor_frames(world, pos.x, pos.y);
+                true
+            }
+        }
     }
 }
 
