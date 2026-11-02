@@ -7,5 +7,7 @@ license.workspace = true
 
 [dependencies]
 terraria_core.workspace = true
+terraria_asset_loader.workspace = true
 glam.workspace = true
 serde.workspace = true
+tracing.workspace = true

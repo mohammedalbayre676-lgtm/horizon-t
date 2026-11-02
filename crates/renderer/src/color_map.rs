@@ -153,4 +153,3 @@ mod tests {
         assert!(water[2] > water[0], "Water should be predominantly blue");
     }
 }
-

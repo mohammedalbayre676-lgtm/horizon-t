@@ -1,8 +1,8 @@
 //! Safe, atomic world saving system with original file protection and automated backups.
 
+use crate::{TerrariaWorld, WorldFormatError, WorldStorage};
 use std::fs;
 use std::path::{Path, PathBuf};
-use crate::{TerrariaWorld, WorldFormatError, WorldStorage};
 
 #[derive(Debug, thiserror::Error)]
 pub enum SafeSaveError {
@@ -31,14 +31,18 @@ impl SafeWorldSaver {
     ) -> Result<PathBuf, SafeSaveError> {
         // 1. Guard against overwriting the original reference world
         if let Some(orig) = original_read_only_path {
-            let is_same = if let (Ok(c1), Ok(c2)) = (fs::canonicalize(target_path), fs::canonicalize(orig)) {
-                c1 == c2
-            } else {
-                target_path.to_string_lossy().to_lowercase() == orig.to_string_lossy().to_lowercase()
-            };
+            let is_same =
+                if let (Ok(c1), Ok(c2)) = (fs::canonicalize(target_path), fs::canonicalize(orig)) {
+                    c1 == c2
+                } else {
+                    target_path.to_string_lossy().to_lowercase()
+                        == orig.to_string_lossy().to_lowercase()
+                };
 
             if is_same {
-                return Err(SafeSaveError::RefusalToOverwriteOriginal(orig.to_path_buf()));
+                return Err(SafeSaveError::RefusalToOverwriteOriginal(
+                    orig.to_path_buf(),
+                ));
             }
         }
 
@@ -67,9 +71,9 @@ impl SafeWorldSaver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::header::WorldHeader;
     use terraria_core::prelude::TilePos;
     use terraria_world::prelude::{Tile, WorldMap};
-    use crate::header::WorldHeader;
 
     #[test]
     fn test_refuse_overwrite_original_world() {
@@ -88,6 +92,8 @@ mod tests {
             chests: Vec::new(),
             signs: Vec::new(),
             entities: Vec::new(),
+            town_npcs: Vec::new(),
+            rooms: Vec::new(),
         };
 
         // Attempting to save to orig_file must fail
@@ -118,6 +124,8 @@ mod tests {
             chests: Vec::new(),
             signs: Vec::new(),
             entities: Vec::new(),
+            town_npcs: Vec::new(),
+            rooms: Vec::new(),
         };
 
         // Place a test tile at (5, 5)
@@ -146,6 +154,9 @@ mod tests {
         // Subsequent save should create .bak backup
         let _ = SafeWorldSaver::save_world_safely(&save_target, Some(&orig_file), &world).unwrap();
         let bak_path = save_target.with_extension("wld.bak");
-        assert!(bak_path.exists(), "Backup .bak must be created on overwrite of rust save");
+        assert!(
+            bak_path.exists(),
+            "Backup .bak must be created on overwrite of rust save"
+        );
     }
 }

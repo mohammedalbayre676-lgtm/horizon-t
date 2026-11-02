@@ -9,9 +9,9 @@
 //!    32x32 blocks (512x512 pixels).
 //! 4. **Screen Coordinates (`ScreenPos`)**: Viewport pixels relative to window top-left.
 
+use crate::constants::{CHUNK_SIZE_I32, TILE_SIZE};
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
-use crate::constants::{CHUNK_SIZE_I32, TILE_SIZE};
 
 /// Continuous world position in pixels (sub-pixel precision).
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]

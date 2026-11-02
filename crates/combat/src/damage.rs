@@ -35,3 +35,24 @@ impl CombatSolver {
         final_dmg.max(1)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_damage_and_defense_mitigation() {
+        // Classic mode (defense factor = 0.5)
+        // 14 damage vs 6 defense = 14 - 3 = 11
+        let dmg = CombatSolver::calculate_damage(14, 6, GameDifficulty::Classic, false);
+        assert_eq!(dmg, 11);
+
+        // High defense mitigation clamps to minimum 1
+        let min_dmg = CombatSolver::calculate_damage(5, 50, GameDifficulty::Classic, false);
+        assert_eq!(min_dmg, 1);
+
+        // Critical strike doubles raw damage: (8 * 2) - (6 * 0.5) = 16 - 3 = 13
+        let crit_dmg = CombatSolver::calculate_damage(8, 6, GameDifficulty::Classic, true);
+        assert_eq!(crit_dmg, 13);
+    }
+}

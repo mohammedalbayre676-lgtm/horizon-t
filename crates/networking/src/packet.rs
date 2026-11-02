@@ -1,9 +1,9 @@
 //! Packet serialization framing and binary streams.
 
-use std::io::Cursor;
-use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
-use thiserror::Error;
 use crate::messages::PacketId;
+use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
+use std::io::Cursor;
+use thiserror::Error;
 
 #[derive(Error, Debug)]
 pub enum PacketError {
@@ -57,10 +57,7 @@ impl PacketEncoder {
             _ => return Err(PacketError::UnknownPacket(id_byte)),
         };
 
-        Ok(Some((
-            PacketHeader { length, packet_id },
-            length as usize,
-        )))
+        Ok(Some((PacketHeader { length, packet_id }, length as usize)))
     }
 }
 

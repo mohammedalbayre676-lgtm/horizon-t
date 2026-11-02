@@ -1,9 +1,9 @@
 //! Engine-wide event channels and decoupled messages.
 
-use glam::Vec2;
-use serde::{Deserialize, Serialize};
 use crate::coords::{TilePos, WorldPos};
 use crate::ids::{EntityId, ItemId, TileId};
+use glam::Vec2;
+use serde::{Deserialize, Serialize};
 
 /// Events emitted by the simulation loop towards renderer / audio / network systems.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,27 +36,14 @@ pub enum EngineEvent {
         velocity: Vec2,
     },
     /// Camera shake or screen impulse event.
-    ScreenShake {
-        intensity: f32,
-        duration_ticks: u32,
-    },
+    ScreenShake { intensity: f32, duration_ticks: u32 },
 }
 
 /// Commands emitted by client UI / input systems to the simulation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum SimulationCommand {
-    PlayerMove {
-        move_x: f32,
-        jump: bool,
-    },
-    PlayerUseItem {
-        cursor_world_pos: WorldPos,
-    },
-    PlayerInteractTile {
-        pos: TilePos,
-    },
-    PlayerSwapInventory {
-        slot_a: usize,
-        slot_b: usize,
-    },
+    PlayerMove { move_x: f32, jump: bool },
+    PlayerUseItem { cursor_world_pos: WorldPos },
+    PlayerInteractTile { pos: TilePos },
+    PlayerSwapInventory { slot_a: usize, slot_b: usize },
 }

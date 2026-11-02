@@ -8,15 +8,19 @@ pub mod safe_save;
 pub mod signs;
 pub mod tiles;
 
+use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
+use serde::{Deserialize, Serialize};
 use std::fs::File;
-use std::io::{BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
+use std::io::{self, BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
-use byteorder::{LittleEndian, WriteBytesExt};
 use thiserror::Error;
+use crate::binary::{read_bool, read_string, write_bool, write_string};
 
 pub use chests::{Chest, ChestItem};
 pub use entities::{TileEntity, TileEntityData};
-pub use header::{FileFormatHeader, WorldHeader, CURRENT_WORLD_VERSION, FILE_TYPE_WORLD, RELOGIC_MAGIC};
+pub use header::{
+    FileFormatHeader, WorldHeader, CURRENT_WORLD_VERSION, FILE_TYPE_WORLD, RELOGIC_MAGIC,
+};
 pub use safe_save::{SafeSaveError, SafeWorldSaver};
 pub use signs::Sign;
 pub use tiles::{read_tiles, write_tiles};
@@ -39,6 +43,26 @@ pub enum WorldFormatError {
     InvalidSectionPointer(usize, i32),
 }
 
+/// Record of a town NPC stored in Section 5 of the world save.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TownNpcRecord {
+    pub npc_type: i32,
+    pub name: String,
+    pub x: f32,
+    pub y: f32,
+    pub homeless: bool,
+    pub home_x: i32,
+    pub home_y: i32,
+}
+
+/// Record of an NPC room assignment stored in Section 8 (Town Manager).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoomRecord {
+    pub npc_type: i32,
+    pub home_x: i32,
+    pub home_y: i32,
+}
+
 /// In-memory representation of a parsed Terraria world container.
 pub struct TerrariaWorld {
     pub header: WorldHeader,
@@ -46,6 +70,8 @@ pub struct TerrariaWorld {
     pub chests: Vec<Chest>,
     pub signs: Vec<Sign>,
     pub entities: Vec<TileEntity>,
+    pub town_npcs: Vec<TownNpcRecord>,
+    pub rooms: Vec<RoomRecord>,
 }
 
 /// World save/load manager.
@@ -53,7 +79,9 @@ pub struct WorldStorage;
 
 impl WorldStorage {
     /// Loads a Terraria .wld file into a WorldMap and WorldHeader.
-    pub fn load_from_file<P: AsRef<Path>>(path: P) -> Result<(WorldHeader, WorldMap), WorldFormatError> {
+    pub fn load_from_file<P: AsRef<Path>>(
+        path: P,
+    ) -> Result<(WorldHeader, WorldMap), WorldFormatError> {
         let file = File::open(path)?;
         let mut reader = BufReader::new(file);
         let world = Self::load_full_seekable(&mut reader)?;
@@ -77,12 +105,14 @@ impl WorldStorage {
     }
 
     /// Deserializes a complete TerrariaWorld from a seekable reader using section pointers.
-    pub fn load_full_seekable<R: Read + Seek>(reader: &mut R) -> Result<TerrariaWorld, WorldFormatError> {
+    pub fn load_full_seekable<R: Read + Seek>(
+        reader: &mut R,
+    ) -> Result<TerrariaWorld, WorldFormatError> {
         // 1. Read container header and pointer table
         let format_header = FileFormatHeader::read(reader)?;
 
         // 2. Read Section 1 (World Metadata) - Pointer[0] in vanilla Terraria
-        if let Some(&sec1_pos) = format_header.section_pointers.get(0) {
+        if let Some(&sec1_pos) = format_header.section_pointers.first() {
             if sec1_pos > 0 {
                 reader.seek(SeekFrom::Start(sec1_pos as u64))?;
             }
@@ -130,11 +160,35 @@ impl WorldStorage {
             Vec::new()
         };
 
-        // 7. Read Section 6 (Tile Entities) - Pointer[5] in vanilla Terraria (Pointer[4] is NPCs)
+        // 7. Read Section 5 (NPCs) - Pointer[4]
+        let town_npcs = if let Some(&sec5_pos) = format_header.section_pointers.get(4) {
+            if sec5_pos > 0 {
+                reader.seek(SeekFrom::Start(sec5_pos as u64))?;
+                read_npcs(reader, header.version)?
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+
+        // 8. Read Section 6 (Tile Entities) - Pointer[5]
         let entities = if let Some(&sec6_pos) = format_header.section_pointers.get(5) {
             if sec6_pos > 0 {
                 reader.seek(SeekFrom::Start(sec6_pos as u64))?;
                 entities::read_tile_entities(reader, header.version)?
+            } else {
+                Vec::new()
+            }
+        } else {
+            Vec::new()
+        };
+
+        // 9. Read Section 8 (Town Manager / Room Assignments) - Pointer[7]
+        let rooms = if let Some(&sec8_pos) = format_header.section_pointers.get(7) {
+            if sec8_pos > 0 {
+                reader.seek(SeekFrom::Start(sec8_pos as u64))?;
+                read_town_manager(reader)?
             } else {
                 Vec::new()
             }
@@ -148,6 +202,8 @@ impl WorldStorage {
             chests,
             signs,
             entities,
+            town_npcs,
+            rooms,
         })
     }
 
@@ -163,6 +219,8 @@ impl WorldStorage {
             chests: Vec::new(),
             signs: Vec::new(),
             entities: Vec::new(),
+            town_npcs: Vec::new(),
+            rooms: Vec::new(),
         };
         // Copy tiles
         for x in 0..world.width_tiles as i32 {
@@ -190,6 +248,8 @@ impl WorldStorage {
             chests: Vec::new(),
             signs: Vec::new(),
             entities: Vec::new(),
+            town_npcs: Vec::new(),
+            rooms: Vec::new(),
         };
         for x in 0..world.width_tiles as i32 {
             for y in 0..world.height_tiles as i32 {
@@ -255,25 +315,47 @@ impl WorldStorage {
         pointers[3] = writer.stream_position()? as i32;
         signs::write_signs(writer, &world_data.signs)?;
 
-        // 6. Section 5 (NPCs placeholder) - Pointer[4]
+        // 6. Section 5 (NPCs) - Pointer[4]
         pointers[4] = writer.stream_position()? as i32;
-        // 0 shimmered NPCs
-        writer.write_i32::<LittleEndian>(0)?;
+        if world_data.header.version >= 268 {
+            writer.write_i32::<LittleEndian>(0)?; // shimmer count
+        }
+        for npc in &world_data.town_npcs {
+            write_bool(writer, true)?;
+            if world_data.header.version >= 190 {
+                writer.write_i32::<LittleEndian>(npc.npc_type)?;
+            }
+            write_string(writer, &npc.name)?;
+            writer.write_f32::<LittleEndian>(npc.x)?;
+            writer.write_f32::<LittleEndian>(npc.y)?;
+            write_bool(writer, npc.homeless)?;
+            writer.write_i32::<LittleEndian>(npc.home_x)?;
+            writer.write_i32::<LittleEndian>(npc.home_y)?;
+            if world_data.header.version >= 213 {
+                writer.write_all(&[0u8])?; // variation bitmask (0 = normal)
+            }
+        }
         // End of town NPCs (false boolean)
-        writer.write_all(&[0u8])?;
+        write_bool(writer, false)?;
         // End of persistent NPCs (false boolean)
-        writer.write_all(&[0u8])?;
+        write_bool(writer, false)?;
 
         // 7. Section 6 (Tile Entities) - Pointer[5]
         pointers[5] = writer.stream_position()? as i32;
         entities::write_tile_entities(writer, &world_data.entities, world_data.header.version)?;
 
-        // 8. Sections 7-10 placeholders
+        // 8. Sections 7 (Pressure plates)
         pointers[6] = writer.stream_position()? as i32;
-        writer.write_i32::<LittleEndian>(0)?; // Pressure plates
+        writer.write_i32::<LittleEndian>(0)?;
 
+        // 9. Section 8 (Town manager / Room assignments) - Pointer[7]
         pointers[7] = writer.stream_position()? as i32;
-        writer.write_i32::<LittleEndian>(0)?; // Town manager
+        writer.write_i32::<LittleEndian>(world_data.rooms.len() as i32)?;
+        for room in &world_data.rooms {
+            writer.write_i32::<LittleEndian>(room.npc_type)?;
+            writer.write_i32::<LittleEndian>(room.home_x)?;
+            writer.write_i32::<LittleEndian>(room.home_y)?;
+        }
 
         pointers[8] = writer.stream_position()? as i32;
         writer.write_i32::<LittleEndian>(0)?; // Bestiary kills
@@ -305,6 +387,72 @@ impl WorldStorage {
 
         Ok(())
     }
+}
+
+/// Reads Section 5 (Town NPCs and persistent mobs).
+pub fn read_npcs<R: Read>(reader: &mut R, version: u32) -> io::Result<Vec<TownNpcRecord>> {
+    let mut list = Vec::new();
+    if version >= 268 {
+        let shimmer_count = reader.read_i32::<LittleEndian>()?;
+        for _ in 0..shimmer_count {
+            let _ = reader.read_i32::<LittleEndian>()?;
+        }
+    }
+
+    while read_bool(reader)? {
+        let npc_type = if version >= 190 {
+            reader.read_i32::<LittleEndian>()?
+        } else {
+            0
+        };
+        let name = read_string(reader)?;
+        let x = reader.read_f32::<LittleEndian>()?;
+        let y = reader.read_f32::<LittleEndian>()?;
+        let homeless = read_bool(reader)?;
+        let home_x = reader.read_i32::<LittleEndian>()?;
+        let home_y = reader.read_i32::<LittleEndian>()?;
+        if version >= 213 {
+            let bits = reader.read_u8()?;
+            if (bits & 1) != 0 {
+                let _variation = reader.read_i32::<LittleEndian>()?;
+            }
+        }
+        list.push(TownNpcRecord {
+            npc_type,
+            name,
+            x,
+            y,
+            homeless,
+            home_x,
+            home_y,
+        });
+    }
+
+    // Skip persistent mobs
+    while read_bool(reader)? {
+        let _type = reader.read_i32::<LittleEndian>()?;
+        let _x = reader.read_f32::<LittleEndian>()?;
+        let _y = reader.read_f32::<LittleEndian>()?;
+    }
+
+    Ok(list)
+}
+
+/// Reads Section 8 (Town Manager / Room Assignments).
+pub fn read_town_manager<R: Read>(reader: &mut R) -> io::Result<Vec<RoomRecord>> {
+    let count = reader.read_i32::<LittleEndian>()?;
+    let mut rooms = Vec::with_capacity(count.max(0) as usize);
+    for _ in 0..count {
+        let npc_type = reader.read_i32::<LittleEndian>()?;
+        let home_x = reader.read_i32::<LittleEndian>()?;
+        let home_y = reader.read_i32::<LittleEndian>()?;
+        rooms.push(RoomRecord {
+            npc_type,
+            home_x,
+            home_y,
+        });
+    }
+    Ok(rooms)
 }
 
 #[cfg(test)]
@@ -344,15 +492,20 @@ mod tests {
 
         let mut cursor = Cursor::new(old_version);
         let result = FileFormatHeader::read(&mut cursor);
-        assert!(matches!(result, Err(WorldFormatError::UnsupportedVersion(100))));
+        assert!(matches!(
+            result,
+            Err(WorldFormatError::UnsupportedVersion(100))
+        ));
     }
 
     #[test]
     fn test_file_format_header_roundtrip() {
-        let mut original = FileFormatHeader::default();
-        original.revision = 42;
-        original.is_favorite = true;
-        original.section_pointers = vec![24, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000];
+        let mut original = FileFormatHeader {
+            revision: 42,
+            is_favorite: true,
+            section_pointers: vec![24, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000],
+            ..Default::default()
+        };
         original.tile_frame_important[4] = true; // Torch
         original.tile_frame_important[21] = true; // Chest
 
@@ -366,26 +519,28 @@ mod tests {
         assert_eq!(original.revision, loaded.revision);
         assert_eq!(original.is_favorite, loaded.is_favorite);
         assert_eq!(original.section_pointers, loaded.section_pointers);
-        assert_eq!(original.tile_frame_important[4], true);
-        assert_eq!(original.tile_frame_important[21], true);
-        assert_eq!(original.tile_frame_important[0], false);
+        assert!(original.tile_frame_important[4]);
+        assert!(original.tile_frame_important[21]);
+        assert!(!original.tile_frame_important[0]);
     }
 
     #[test]
     fn test_world_header_metadata_roundtrip() {
-        let mut header = WorldHeader::default();
-        header.world_name = "Horizon-T Test World".to_string();
-        header.world_seed = "clean-room-seed".to_string();
-        header.world_id = 98765;
-        header.game_mode = 2; // Master Mode
-        header.drunk_world = true;
-        header.zenith_world = true;
-        header.downed_boss_1 = true;
-        header.downed_moonlord = true;
-        header.hard_mode = true;
-        header.surface_layer = 400.0;
-        header.rock_layer = 650.0;
-        header.spawn_tile = TilePos::new(1234, 450);
+        let header = WorldHeader {
+            world_name: "Horizon-T Test World".to_string(),
+            world_seed: "clean-room-seed".to_string(),
+            world_id: 98765,
+            game_mode: 2, // Master Mode
+            drunk_world: true,
+            zenith_world: true,
+            downed_boss_1: true,
+            downed_moonlord: true,
+            hard_mode: true,
+            surface_layer: 400.0,
+            rock_layer: 650.0,
+            spawn_tile: TilePos::new(1234, 450),
+            ..Default::default()
+        };
 
         let format = FileFormatHeader {
             version: header.version as i32,
@@ -469,7 +624,14 @@ mod tests {
         // Decompress back into a fresh WorldMap
         let fresh_map = WorldMap::new(width, height);
         let mut cursor = Cursor::new(stream);
-        read_tiles(&mut cursor, &fresh_map, width, height, &tile_frame_important).unwrap();
+        read_tiles(
+            &mut cursor,
+            &fresh_map,
+            width,
+            height,
+            &tile_frame_important,
+        )
+        .unwrap();
 
         // Verify column 0 (Stone with HalfBrick & Red wire)
         for y in 0..height as i32 {
@@ -525,7 +687,10 @@ mod tests {
         assert_eq!(loaded[0].x, 100);
         assert_eq!(loaded[0].y, 200);
         assert_eq!(loaded[0].name, "Golden Vault");
-        assert_eq!(loaded[0].items[0].id, terraria_core::prelude::ItemId::IRON_PICKAXE);
+        assert_eq!(
+            loaded[0].items[0].id,
+            terraria_core::prelude::ItemId::IRON_PICKAXE
+        );
         assert_eq!(loaded[0].items[0].stack, 1);
         assert_eq!(loaded[0].items[0].prefix, 4);
         assert_eq!(loaded[0].items[1].id, terraria_core::prelude::ItemId::TORCH);
@@ -597,11 +762,13 @@ mod tests {
 
     #[test]
     fn test_full_synthetic_world_roundtrip() {
-        let mut header = WorldHeader::default();
-        header.world_name = "Synthetic Test World".to_string();
-        header.max_tiles_x = 64;
-        header.max_tiles_y = 64;
-        header.spawn_tile = TilePos::new(32, 20);
+        let header = WorldHeader {
+            world_name: "Synthetic Test World".to_string(),
+            max_tiles_x: 64,
+            max_tiles_y: 64,
+            spawn_tile: TilePos::new(32, 20),
+            ..Default::default()
+        };
 
         let map = WorldMap::new(64, 64);
         let mut tile = Tile::EMPTY;
@@ -619,12 +786,30 @@ mod tests {
             data: TileEntityData::TeleportationPylon,
         };
 
+        let guide_npc = TownNpcRecord {
+            npc_type: 22, // Guide
+            name: "Andrew".to_string(),
+            x: 512.0,
+            y: 320.0,
+            homeless: false,
+            home_x: 32,
+            home_y: 20,
+        };
+
+        let room = RoomRecord {
+            npc_type: 22,
+            home_x: 32,
+            home_y: 20,
+        };
+
         let world = TerrariaWorld {
             header,
             map,
             chests: vec![chest],
             signs: vec![sign],
             entities: vec![pylon],
+            town_npcs: vec![guide_npc],
+            rooms: vec![room],
         };
 
         let mut stream = Vec::new();
@@ -643,6 +828,11 @@ mod tests {
         assert_eq!(loaded.signs[0].text, "Spawn Point");
         assert_eq!(loaded.entities.len(), 1);
         assert_eq!(loaded.entities[0].type_id, entities::TE_TELEPORTATION_PYLON);
+        assert_eq!(loaded.town_npcs.len(), 1);
+        assert_eq!(loaded.town_npcs[0].name, "Andrew");
+        assert_eq!(loaded.town_npcs[0].npc_type, 22);
+        assert_eq!(loaded.rooms.len(), 1);
+        assert_eq!(loaded.rooms[0].home_x, 32);
 
         let t = loaded.map.get_tile(TilePos::new(32, 20)).unwrap();
         assert!(t.is_active());

@@ -1,7 +1,7 @@
 //! Data-driven tile and wall property registries.
 
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use terraria_core::prelude::{Color3b, ItemId, TileId};
 
 /// Metadata flags defining how a tile behaves in the simulation and renderer.

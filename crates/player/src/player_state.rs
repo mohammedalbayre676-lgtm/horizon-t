@@ -26,6 +26,10 @@ pub struct PlayerState {
     pub jump_hold_timer: u32,
     #[serde(default = "default_true")]
     pub jump_released: bool,
+    #[serde(default)]
+    pub fall_start_y: f32,
+    #[serde(default)]
+    pub is_grappled: bool,
 }
 
 fn default_true() -> bool {
@@ -47,6 +51,30 @@ impl PlayerState {
             immune_time_ticks: 0,
             jump_hold_timer: 0,
             jump_released: true,
+            fall_start_y: spawn_pos.y(),
+            is_grappled: false,
+        }
+    }
+
+    /// Evaluates fall damage upon landing on ground. Safe threshold is 25 tiles (400 px).
+    /// Damage formula: ((fall_tiles - 25.0) * 10.0) as i32. Grappling or water completely cancels damage.
+    pub fn check_fall_damage(&mut self) -> i32 {
+        if self.is_grappled {
+            self.fall_start_y = self.body.position.y();
+            return 0;
+        }
+
+        let fall_px = (self.body.position.y() - self.fall_start_y).max(0.0);
+        let fall_tiles = fall_px / 16.0;
+
+        self.fall_start_y = self.body.position.y();
+
+        if fall_tiles > 25.0 {
+            let dmg = ((fall_tiles - 25.0) * 10.0) as i32;
+            self.hp = (self.hp - dmg).max(0);
+            dmg
+        } else {
+            0
         }
     }
 

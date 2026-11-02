@@ -3,8 +3,8 @@
 //! Evaluates cardinal (N, S, E, W) and diagonal neighbor connectivity to compute
 //! exact 18px-grid texture sheet framing coordinates (frame_x, frame_y).
 
-use terraria_core::prelude::TilePos;
 use crate::world_map::WorldMap;
+use terraria_core::prelude::TilePos;
 
 /// Calculates authentic Terraria (frame_x, frame_y) for a tile at (x, y).
 pub fn compute_tile_frame(world: &WorldMap, x: i32, y: i32) -> (i16, i16) {
@@ -167,7 +167,7 @@ fn is_soil_or_stone(id: u16) -> bool {
     matches!(id, 0 | 1 | 2 | 23 | 25 | 40 | 53 | 60 | 70 | 116 | 117)
 }
 
-/// Identifies tiles that use explicit saved frames (furniture, trees, torches, doors, etc.)
+/// Identifies tiles that use explicit saved frames (furniture, trees, torches, doors, ambient objects, etc.)
 #[inline]
 pub fn is_frame_important(tile_id: u16) -> bool {
     matches!(
@@ -187,9 +187,13 @@ pub fn is_frame_important(tile_id: u16) -> bool {
         | 31 // Shadow Orb
         | 33 | 34 | 35 | 36 // Chandeliers, Lanterns
         | 42 // Lanterns
+        | 73 // Tall Plants
         | 79 // Beds
         | 82 | 83 | 84 // Herbs
         | 105 // Statues
+        | 167 // Ambient / decorative
+        | 185 // Small ambient rocks & debris
+        | 187 // Stalactites & decorative foliage
     )
 }
 
@@ -239,6 +243,10 @@ mod tests {
         world.set_tile(TilePos::new(5, 5), t);
 
         let (fx, fy) = compute_tile_frame(&world, 5, 5);
-        assert_eq!((fx, fy), (162, 54), "Single isolated block must frame at (162, 54)");
+        assert_eq!(
+            (fx, fy),
+            (162, 54),
+            "Single isolated block must frame at (162, 54)"
+        );
     }
 }

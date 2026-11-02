@@ -6,5 +6,6 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
+glam.workspace = true
 terraria_core.workspace = true
 terraria_world.workspace = true

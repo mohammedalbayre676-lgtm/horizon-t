@@ -1,12 +1,66 @@
 //! Interactive block mining, hardness tables, tile damage accumulation, and placement rules.
 
-use std::collections::HashMap;
-use glam::Vec2;
-use terraria_core::constants::TILE_SIZE;
-use terraria_core::prelude::{ItemId, TileId, TilePos, WorldPos};
 use crate::tile::Tile;
 use crate::tile_framing::compute_tile_frame;
 use crate::world_map::WorldMap;
+use glam::Vec2;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use terraria_core::constants::TILE_SIZE;
+use terraria_core::prelude::{ItemId, TileId, TilePos, WorldPos};
+
+/// Terraria vertical world elevation layers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum WorldLayer {
+    Sky,
+    Surface,
+    Underground,
+    Caverns,
+    Underworld,
+}
+
+/// Resolves the depth layer according to world header surface and rock layer thresholds.
+pub fn get_world_layer(
+    tile_y: i32,
+    surface_layer: f64,
+    rock_layer: f64,
+    max_y: i32,
+) -> WorldLayer {
+    let surf = surface_layer as i32;
+    let rock = rock_layer as i32;
+    if tile_y < surf - 150 {
+        WorldLayer::Sky
+    } else if tile_y < surf {
+        WorldLayer::Surface
+    } else if tile_y < rock {
+        WorldLayer::Underground
+    } else if tile_y < max_y - 200 {
+        WorldLayer::Caverns
+    } else {
+        WorldLayer::Underworld
+    }
+}
+
+/// Returns the minimum pickaxe power percentage required to damage a tile.
+pub fn get_min_pickaxe_power(tile_id: u16) -> i32 {
+    match tile_id {
+        // Dirt, Mud, Plants, Torches, Wood, Platforms (0%)
+        0 | 2 | 3 | 4 | 10 | 11 | 18 | 19 | 28 | 30 | 40 | 51 | 53 | 60 | 70 => 0,
+        // Stone, Copper Ore, Tin Ore (35%)
+        1 | 7 | 166 => 35,
+        // Iron Ore, Lead Ore (40%)
+        6 | 167 => 40,
+        // Silver Ore, Tungsten Ore (45%)
+        9 | 168 => 45,
+        // Gold Ore, Platinum Ore, Meteorite (50%)
+        8 | 23 | 169 => 50,
+        // Demonite Ore, Crimtane Ore (55%)
+        22 | 204 => 55,
+        // Ebonstone, Crimstone (65%)
+        25 | 203 => 65,
+        _ => 0,
+    }
+}
 
 /// Manages tile mining progress, block durability, and authentic drop tables.
 #[derive(Default)]
@@ -48,16 +102,16 @@ impl TileInteractionManager {
                 return None;
             }
             axe_power
+        } else if tile_id == 4 || tile_id == 3 || tile_id == 28 {
+            // Torches, plants, and pots break in 1 hit
+            100
         } else {
-            if pickaxe_power <= 0 && tile_id != 4 && tile_id != 3 {
+            let min_power = get_min_pickaxe_power(tile_id);
+            if pickaxe_power < min_power {
+                // Tool lacks sufficient pickaxe power (e.g. Copper Pickaxe vs Gold/Demonite Ore)
                 return None;
             }
-            if tile_id == 4 || tile_id == 3 {
-                // Torches and plants break in 1 hit
-                100
-            } else {
-                pickaxe_power
-            }
+            pickaxe_power
         };
 
         let current_damage = self.damage_map.entry(pos).or_insert(0);
@@ -97,7 +151,11 @@ impl TileInteractionManager {
         player_size: Vec2,
     ) -> bool {
         // Must be in bounds
-        if pos.x < 0 || pos.x >= world.width_tiles as i32 || pos.y < 0 || pos.y >= world.height_tiles as i32 {
+        if pos.x < 0
+            || pos.x >= world.width_tiles as i32
+            || pos.y < 0
+            || pos.y >= world.height_tiles as i32
+        {
             return false;
         }
 
@@ -149,9 +207,9 @@ impl TileInteractionManager {
             TilePos::new(pos.x + 1, pos.y), // Right
         ];
 
-        neighbors.iter().any(|&npos| {
-            world.get_tile(npos).map_or(false, |t| t.is_active())
-        })
+        neighbors
+            .iter()
+            .any(|&npos| world.get_tile(npos).is_some_and(|t| t.is_active()))
     }
 
     /// Places a block at `pos` in the world and automatically recalculates surrounding tile frames.
@@ -194,20 +252,20 @@ fn update_neighbor_frames(world: &WorldMap, x: i32, y: i32) {
 /// Returns authentic block hardness multiplier.
 pub fn get_tile_hardness(tile_id: u16) -> f32 {
     match tile_id {
-        0 => 1.0,  // Dirt: 100 hits
-        1 => 1.5,  // Stone: 150 hits
-        2 => 1.0,  // Grass
-        3 => 0.0,  // Plants: instant
-        4 => 0.0,  // Torches: instant
-        5 => 1.0,  // Trees: 100 axe hits
-        6 => 1.5,  // Iron Ore
-        7 => 1.2,  // Copper Ore
-        8 => 2.0,  // Gold Ore
-        9 => 1.8,  // Silver Ore
+        0 => 1.0,       // Dirt: 100 hits
+        1 => 1.5,       // Stone: 150 hits
+        2 => 1.0,       // Grass
+        3 => 0.0,       // Plants: instant
+        4 => 0.0,       // Torches: instant
+        5 => 1.0,       // Trees: 100 axe hits
+        6 => 1.5,       // Iron Ore
+        7 => 1.2,       // Copper Ore
+        8 => 2.0,       // Gold Ore
+        9 => 1.8,       // Silver Ore
         10 | 11 => 1.0, // Doors
-        18 => 1.0, // Work Bench
-        19 => 0.5, // Platform
-        30 => 1.0, // Wood tile
+        18 => 1.0,      // Work Bench
+        19 => 0.5,      // Platform
+        30 => 1.0,      // Wood tile
         _ => 1.0,
     }
 }
@@ -215,18 +273,20 @@ pub fn get_tile_hardness(tile_id: u16) -> f32 {
 /// Resolves the authentic item dropped when a tile is mined.
 pub fn get_tile_drop(tile_id: u16) -> Option<(ItemId, i32)> {
     match tile_id {
-        0 | 2 => Some((ItemId::DIRT_BLOCK, 1)),   // Dirt & Grass drop Dirt Block
-        1 => Some((ItemId::STONE_BLOCK, 1)),     // Stone drops Stone Block
-        4 => Some((ItemId::TORCH, 1)),           // Torch
-        5 => Some((ItemId::WOOD, 2)),            // Trees drop Wood
-        6 => Some((ItemId::new(11), 1)),         // Iron Ore
-        7 => Some((ItemId::new(12), 1)),         // Copper Ore
-        8 => Some((ItemId::new(13), 1)),         // Gold Ore
-        9 => Some((ItemId::new(14), 1)),         // Silver Ore
-        10 | 11 => Some((ItemId::new(25), 1)),   // Wood Door
-        18 => Some((ItemId::new(36), 1)),        // Work Bench
-        19 => Some((ItemId::new(94), 1)),        // Wood Platform
-        30 => Some((ItemId::WOOD, 1)),           // Wood tile drops Wood
+        0 | 2 => Some((ItemId::DIRT_BLOCK, 1)), // Dirt & Grass drop Dirt Block
+        1 => Some((ItemId::STONE_BLOCK, 1)),    // Stone drops Stone Block
+        4 => Some((ItemId::TORCH, 1)),          // Torch
+        5 => Some((ItemId::WOOD, 2)),           // Trees drop Wood
+        6 => Some((ItemId::new(11), 1)),        // Iron Ore
+        7 => Some((ItemId::new(12), 1)),        // Copper Ore
+        8 => Some((ItemId::new(13), 1)),        // Gold Ore
+        9 => Some((ItemId::new(14), 1)),        // Silver Ore
+        10 | 11 => Some((ItemId::new(25), 1)),  // Wood Door
+        18 => Some((ItemId::new(36), 1)),       // Work Bench
+        19 => Some((ItemId::new(94), 1)),       // Wood Platform
+        22 => Some((ItemId::DEMONITE_ORE, 1)),   // Demonite Ore
+        28 => Some((ItemId::TORCH, 2)),          // Pot drops torches/loot
+        30 => Some((ItemId::WOOD, 1)),          // Wood tile drops Wood
         _ => None,
     }
 }
@@ -249,7 +309,7 @@ mod tests {
         // Strike with Copper Pickaxe (power 35)
         let hit1 = interaction.mine_tile(&world, pos, 35, 0);
         assert_eq!(hit1, None); // 35 / 100: not broken yet
-        assert_eq!(world.get_tile(pos).unwrap().is_active(), true);
+        assert!(world.get_tile(pos).unwrap().is_active());
 
         let hit2 = interaction.mine_tile(&world, pos, 35, 0);
         assert_eq!(hit2, None); // 70 / 100: not broken yet
@@ -257,7 +317,7 @@ mod tests {
         let hit3 = interaction.mine_tile(&world, pos, 35, 0);
         // 105 / 100: breaks!
         assert_eq!(hit3, Some((ItemId::DIRT_BLOCK, 1)));
-        assert_eq!(world.get_tile(pos).unwrap().is_active(), false);
+        assert!(!world.get_tile(pos).unwrap().is_active());
     }
 
     #[test]
@@ -290,6 +350,52 @@ mod tests {
             player_pos,
             player_size,
         );
-        assert!(!floating_sky, "Floating sky tile without neighbors or walls cannot be placed");
+        assert!(
+            !floating_sky,
+            "Floating sky tile without neighbors or walls cannot be placed"
+        );
+    }
+
+    #[test]
+    fn test_pickaxe_power_ore_gating() {
+        let world = WorldMap::new(10, 10);
+        let mut interaction = TileInteractionManager::new();
+
+        // Place Gold Ore (Tile 8, requires 50% pickaxe power)
+        let gold_pos = TilePos::new(4, 4);
+        let mut gold_tile = Tile::EMPTY;
+        gold_tile.set_active(true);
+        gold_tile.tile_id = 8;
+        world.set_tile(gold_pos, gold_tile);
+
+        // Strike with Copper Pickaxe (power 35) -> Should FAIL (return None, 0 damage)
+        let fail_hit = interaction.mine_tile(&world, gold_pos, 35, 0);
+        assert_eq!(fail_hit, None);
+        assert_eq!(interaction.damage_map.get(&gold_pos), None, "Copper Pickaxe cannot damage Gold Ore");
+
+        // Strike with Gold Pickaxe (power 55) -> Should SUCCEED in damaging and breaking
+        let hit1 = interaction.mine_tile(&world, gold_pos, 55, 0);
+        assert_eq!(hit1, None); // 55 / 200: damaged
+        assert_eq!(interaction.damage_map.get(&gold_pos), Some(&55));
+
+        interaction.mine_tile(&world, gold_pos, 55, 0); // 110 / 200
+        interaction.mine_tile(&world, gold_pos, 55, 0); // 165 / 200
+        let break_hit = interaction.mine_tile(&world, gold_pos, 55, 0); // 220 / 200 -> broke!
+
+        assert_eq!(break_hit, Some((ItemId::new(13), 1))); // Gold Ore item
+        assert!(!world.get_tile(gold_pos).unwrap().is_active());
+    }
+
+    #[test]
+    fn test_world_layer_classification() {
+        let surface_layer = 337.0;
+        let rock_layer = 427.0;
+        let max_y = 1200;
+
+        assert_eq!(get_world_layer(50, surface_layer, rock_layer, max_y), WorldLayer::Sky);
+        assert_eq!(get_world_layer(250, surface_layer, rock_layer, max_y), WorldLayer::Surface);
+        assert_eq!(get_world_layer(380, surface_layer, rock_layer, max_y), WorldLayer::Underground);
+        assert_eq!(get_world_layer(500, surface_layer, rock_layer, max_y), WorldLayer::Caverns);
+        assert_eq!(get_world_layer(1100, surface_layer, rock_layer, max_y), WorldLayer::Underworld);
     }
 }

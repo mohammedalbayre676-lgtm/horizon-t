@@ -1,8 +1,8 @@
 //! Terraria Section 4 (Signs) parser and serializer.
 
-use std::io::{Read, Write};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
 
 use crate::binary::{read_string, write_string};
 use crate::WorldFormatError;

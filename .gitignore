@@ -13,3 +13,4 @@ Content/
 *.xnb
 *.png
 *.wld.bak
+cargo_env.ps1

@@ -1,8 +1,8 @@
 //! Terraria Section 6 (Tile Entities) parser and serializer.
 
-use std::io::{Read, Write};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
 
 use crate::binary::{read_bool, write_bool};
 use crate::chests::ChestItem;
@@ -99,7 +99,11 @@ impl TileEntity {
                 let item_id = reader.read_i16::<LittleEndian>()?;
                 let prefix = reader.read_u8()?;
                 let stack = reader.read_i16::<LittleEndian>()?;
-                TileEntityData::ItemFrame { item_id, prefix, stack }
+                TileEntityData::ItemFrame {
+                    item_id,
+                    prefix,
+                    stack,
+                }
             }
             TE_LOGIC_SENSOR => {
                 let logic_check = reader.read_u8()?;
@@ -114,7 +118,9 @@ impl TileEntity {
                 let mut equip = [None, None, None, None, None, None, None, None];
                 for (i, slot) in equip.iter_mut().enumerate() {
                     if (equip_flags & (1 << i)) != 0 {
-                        let id = terraria_core::prelude::ItemId(reader.read_i16::<LittleEndian>()? as i32);
+                        let id = terraria_core::prelude::ItemId(
+                            reader.read_i16::<LittleEndian>()? as i32
+                        );
                         let prefix = reader.read_u8()?;
                         let stack = reader.read_i16::<LittleEndian>()?;
                         *slot = Some(ChestItem { id, stack, prefix });
@@ -124,7 +130,9 @@ impl TileEntity {
                 let mut dyes = [None, None, None, None, None, None, None, None];
                 for (i, slot) in dyes.iter_mut().enumerate() {
                     if (dye_flags & (1 << i)) != 0 {
-                        let id = terraria_core::prelude::ItemId(reader.read_i16::<LittleEndian>()? as i32);
+                        let id = terraria_core::prelude::ItemId(
+                            reader.read_i16::<LittleEndian>()? as i32
+                        );
                         let prefix = reader.read_u8()?;
                         let stack = reader.read_i16::<LittleEndian>()?;
                         *slot = Some(ChestItem { id, stack, prefix });
@@ -137,14 +145,20 @@ impl TileEntity {
                 let item_id = reader.read_i16::<LittleEndian>()?;
                 let prefix = reader.read_u8()?;
                 let stack = reader.read_i16::<LittleEndian>()?;
-                TileEntityData::WeaponsRack { item_id, prefix, stack }
+                TileEntityData::WeaponsRack {
+                    item_id,
+                    prefix,
+                    stack,
+                }
             }
             TE_HAT_RACK => {
                 let flags = reader.read_u8()?;
                 let mut items = [None, None];
                 for (i, slot) in items.iter_mut().enumerate() {
                     if (flags & (1 << i)) != 0 {
-                        let id = terraria_core::prelude::ItemId(reader.read_i16::<LittleEndian>()? as i32);
+                        let id = terraria_core::prelude::ItemId(
+                            reader.read_i16::<LittleEndian>()? as i32
+                        );
                         let prefix = reader.read_u8()?;
                         let stack = reader.read_i16::<LittleEndian>()?;
                         *slot = Some(ChestItem { id, stack, prefix });
@@ -153,7 +167,9 @@ impl TileEntity {
                 let mut dyes = [None, None];
                 for (i, slot) in dyes.iter_mut().enumerate() {
                     if (flags & (1 << (i + 2))) != 0 {
-                        let id = terraria_core::prelude::ItemId(reader.read_i16::<LittleEndian>()? as i32);
+                        let id = terraria_core::prelude::ItemId(
+                            reader.read_i16::<LittleEndian>()? as i32
+                        );
                         let prefix = reader.read_u8()?;
                         let stack = reader.read_i16::<LittleEndian>()?;
                         *slot = Some(ChestItem { id, stack, prefix });
@@ -165,14 +181,22 @@ impl TileEntity {
                 let item_id = reader.read_i16::<LittleEndian>()?;
                 let prefix = reader.read_u8()?;
                 let stack = reader.read_i16::<LittleEndian>()?;
-                TileEntityData::FoodPlatter { item_id, prefix, stack }
+                TileEntityData::FoodPlatter {
+                    item_id,
+                    prefix,
+                    stack,
+                }
             }
             TE_TELEPORTATION_PYLON => TileEntityData::TeleportationPylon,
             TE_DEAD_CELLS_JAR => {
                 let item_id = reader.read_i16::<LittleEndian>()?;
                 let prefix = reader.read_u8()?;
                 let stack = reader.read_i16::<LittleEndian>()?;
-                TileEntityData::DeadCellsDisplayJar { item_id, prefix, stack }
+                TileEntityData::DeadCellsDisplayJar {
+                    item_id,
+                    prefix,
+                    stack,
+                }
             }
             TE_KITE_ANCHOR => {
                 let item_type = reader.read_i16::<LittleEndian>()?;
@@ -188,7 +212,13 @@ impl TileEntity {
             },
         };
 
-        Ok(Self { type_id, id, x, y, data })
+        Ok(Self {
+            type_id,
+            id,
+            x,
+            y,
+            data,
+        })
     }
 
     /// Serializes a TileEntity instance into the stream.
@@ -202,7 +232,11 @@ impl TileEntity {
             TileEntityData::TrainingDummy { npc } => {
                 writer.write_i16::<LittleEndian>(*npc)?;
             }
-            TileEntityData::ItemFrame { item_id, prefix, stack } => {
+            TileEntityData::ItemFrame {
+                item_id,
+                prefix,
+                stack,
+            } => {
                 writer.write_i16::<LittleEndian>(*item_id)?;
                 writer.write_u8(*prefix)?;
                 writer.write_i16::<LittleEndian>(*stack)?;
@@ -214,11 +248,15 @@ impl TileEntity {
             TileEntityData::DisplayDoll { equip, dyes, pose } => {
                 let mut equip_flags = 0u8;
                 for (i, slot) in equip.iter().enumerate() {
-                    if slot.is_some() { equip_flags |= 1 << i; }
+                    if slot.is_some() {
+                        equip_flags |= 1 << i;
+                    }
                 }
                 let mut dye_flags = 0u8;
                 for (i, slot) in dyes.iter().enumerate() {
-                    if slot.is_some() { dye_flags |= 1 << i; }
+                    if slot.is_some() {
+                        dye_flags |= 1 << i;
+                    }
                 }
 
                 writer.write_u8(equip_flags)?;
@@ -239,7 +277,11 @@ impl TileEntity {
                     writer.write_i16::<LittleEndian>(slot.stack)?;
                 }
             }
-            TileEntityData::WeaponsRack { item_id, prefix, stack } => {
+            TileEntityData::WeaponsRack {
+                item_id,
+                prefix,
+                stack,
+            } => {
                 writer.write_i16::<LittleEndian>(*item_id)?;
                 writer.write_u8(*prefix)?;
                 writer.write_i16::<LittleEndian>(*stack)?;
@@ -247,10 +289,14 @@ impl TileEntity {
             TileEntityData::HatRack { items, dyes } => {
                 let mut flags = 0u8;
                 for (i, slot) in items.iter().enumerate() {
-                    if slot.is_some() { flags |= 1 << i; }
+                    if slot.is_some() {
+                        flags |= 1 << i;
+                    }
                 }
                 for (i, slot) in dyes.iter().enumerate() {
-                    if slot.is_some() { flags |= 1 << (i + 2); }
+                    if slot.is_some() {
+                        flags |= 1 << (i + 2);
+                    }
                 }
                 writer.write_u8(flags)?;
 
@@ -265,13 +311,21 @@ impl TileEntity {
                     writer.write_i16::<LittleEndian>(slot.stack)?;
                 }
             }
-            TileEntityData::FoodPlatter { item_id, prefix, stack } => {
+            TileEntityData::FoodPlatter {
+                item_id,
+                prefix,
+                stack,
+            } => {
                 writer.write_i16::<LittleEndian>(*item_id)?;
                 writer.write_u8(*prefix)?;
                 writer.write_i16::<LittleEndian>(*stack)?;
             }
             TileEntityData::TeleportationPylon => {}
-            TileEntityData::DeadCellsDisplayJar { item_id, prefix, stack } => {
+            TileEntityData::DeadCellsDisplayJar {
+                item_id,
+                prefix,
+                stack,
+            } => {
                 writer.write_i16::<LittleEndian>(*item_id)?;
                 writer.write_u8(*prefix)?;
                 writer.write_i16::<LittleEndian>(*stack)?;

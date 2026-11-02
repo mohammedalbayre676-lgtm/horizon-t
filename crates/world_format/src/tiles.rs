@@ -1,8 +1,8 @@
 //! Terraria column-major RLE tile stream decompressor and serializer.
 
-use std::io::{Read, Write};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
-use terraria_core::prelude::{LiquidType, SlopeType, TileId, TilePos, ChunkPos};
+use std::io::{Read, Write};
+use terraria_core::prelude::{ChunkPos, LiquidType, SlopeType, TileId, TilePos};
 use terraria_world::prelude::{Tile, TileFlags, WorldMap};
 
 use crate::WorldFormatError;
@@ -25,9 +25,21 @@ pub fn read_tiles<R: Read>(
         let mut y = 0;
         while y < max_tiles_y {
             let flags1 = reader.read_u8()?;
-            let flags2 = if (flags1 & 0x01) != 0 { reader.read_u8()? } else { 0 };
-            let flags3 = if (flags2 & 0x01) != 0 { reader.read_u8()? } else { 0 };
-            let _flags4 = if (flags3 & 0x01) != 0 { reader.read_u8()? } else { 0 };
+            let flags2 = if (flags1 & 0x01) != 0 {
+                reader.read_u8()?
+            } else {
+                0
+            };
+            let flags3 = if (flags2 & 0x01) != 0 {
+                reader.read_u8()?
+            } else {
+                0
+            };
+            let _flags4 = if (flags3 & 0x01) != 0 {
+                reader.read_u8()?
+            } else {
+                0
+            };
 
             let mut tile = Tile::EMPTY;
 
@@ -252,10 +264,18 @@ fn write_single_tile<W: Write>(
         }
     }
 
-    if tile.has_wire_red() { flags2 |= 0x02; }
-    if tile.has_wire_blue() { flags2 |= 0x04; }
-    if tile.has_wire_green() { flags2 |= 0x08; }
-    if tile.has_wire_yellow() { flags3 |= 0x20; }
+    if tile.has_wire_red() {
+        flags2 |= 0x02;
+    }
+    if tile.has_wire_blue() {
+        flags2 |= 0x04;
+    }
+    if tile.has_wire_green() {
+        flags2 |= 0x08;
+    }
+    if tile.has_wire_yellow() {
+        flags3 |= 0x20;
+    }
 
     let slope = tile.slope();
     let slope_val = match slope {
@@ -270,8 +290,12 @@ fn write_single_tile<W: Write>(
         flags2 |= slope_val << 4;
     }
 
-    if (tile.flags & TileFlags::ACTUATOR) != 0 { flags3 |= 0x02; }
-    if tile.is_in_active() { flags3 |= 0x04; }
+    if (tile.flags & TileFlags::ACTUATOR) != 0 {
+        flags3 |= 0x02;
+    }
+    if tile.is_in_active() {
+        flags3 |= 0x04;
+    }
 
     // RLE flags in flags1
     if run_len > 255 {

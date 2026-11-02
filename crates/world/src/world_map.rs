@@ -1,11 +1,11 @@
 //! WorldMap container managing a 2D chunk grid with spatial queries and safe mutation.
 
-use std::collections::HashMap;
-use parking_lot::RwLock;
-use std::sync::Arc;
-use terraria_core::prelude::{ChunkPos, TilePos};
 use crate::chunk::Chunk;
 use crate::tile::Tile;
+use parking_lot::RwLock;
+use std::collections::HashMap;
+use std::sync::Arc;
+use terraria_core::prelude::{ChunkPos, TilePos};
 
 /// Dense or sparse world representation composed of chunks.
 pub struct WorldMap {
@@ -18,8 +18,8 @@ pub struct WorldMap {
 
 impl WorldMap {
     pub fn new(width_tiles: usize, height_tiles: usize) -> Self {
-        let width_chunks = (width_tiles + 31) / 32;
-        let height_chunks = (height_tiles + 31) / 32;
+        let width_chunks = width_tiles.div_ceil(32);
+        let height_chunks = height_tiles.div_ceil(32);
         let mut chunks = HashMap::with_capacity(width_chunks * height_chunks);
 
         for cy in 0..height_chunks as i32 {
@@ -40,7 +40,10 @@ impl WorldMap {
 
     #[inline]
     pub fn in_bounds(&self, pos: TilePos) -> bool {
-        pos.x >= 0 && pos.x < self.width_tiles as i32 && pos.y >= 0 && pos.y < self.height_tiles as i32
+        pos.x >= 0
+            && pos.x < self.width_tiles as i32
+            && pos.y >= 0
+            && pos.y < self.height_tiles as i32
     }
 
     pub fn get_tile(&self, pos: TilePos) -> Option<Tile> {

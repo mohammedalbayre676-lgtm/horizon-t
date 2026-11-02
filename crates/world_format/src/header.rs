@@ -1,8 +1,8 @@
 //! Terraria .wld file header metadata, section table, and definitions.
 
-use std::io::{Read, Write};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
 use terraria_core::prelude::TilePos;
 
 use crate::binary::{read_bool, read_string, write_bool, write_string};
@@ -78,14 +78,14 @@ impl FileFormatHeader {
         let tile_count = reader.read_u16::<LittleEndian>()? as usize;
         let mut tile_frame_important = vec![false; tile_count];
 
-        let num_bytes = (tile_count + 7) / 8;
+        let num_bytes = tile_count.div_ceil(8);
         let mut bitfield_bytes = vec![0u8; num_bytes];
         reader.read_exact(&mut bitfield_bytes)?;
 
-        for i in 0..tile_count {
+        for (i, slot) in tile_frame_important.iter_mut().enumerate() {
             let byte_idx = i / 8;
             let bit_idx = i % 8;
-            tile_frame_important[i] = (bitfield_bytes[byte_idx] & (1 << bit_idx)) != 0;
+            *slot = (bitfield_bytes[byte_idx] & (1 << bit_idx)) != 0;
         }
 
         Ok(Self {
@@ -113,7 +113,7 @@ impl FileFormatHeader {
         }
 
         writer.write_u16::<LittleEndian>(self.tile_frame_important.len() as u16)?;
-        let num_bytes = (self.tile_frame_important.len() + 7) / 8;
+        let num_bytes = self.tile_frame_important.len().div_ceil(8);
         let mut bitfield_bytes = vec![0u8; num_bytes];
 
         for (i, &important) in self.tile_frame_important.iter().enumerate() {
@@ -384,19 +384,45 @@ impl WorldHeader {
 
         if v >= 209 {
             game_mode = reader.read_i32::<LittleEndian>()?;
-            if v >= 222 { drunk_world = read_bool(reader)?; }
-            if v >= 227 { get_good_world = read_bool(reader)?; }
-            if v >= 238 { celebration_world = read_bool(reader)?; }
-            if v >= 239 { dont_starve_world = read_bool(reader)?; }
-            if v >= 241 { not_the_bees_world = read_bool(reader)?; }
-            if v >= 249 { remix_world = read_bool(reader)?; }
-            if v >= 266 { no_traps_world = read_bool(reader)?; }
-            if v >= 267 { zenith_world = read_bool(reader)?; }
-            if v >= 302 { skyblock_world = read_bool(reader)?; }
+            if v >= 222 {
+                drunk_world = read_bool(reader)?;
+            }
+            if v >= 227 {
+                get_good_world = read_bool(reader)?;
+            }
+            if v >= 238 {
+                celebration_world = read_bool(reader)?;
+            }
+            if v >= 239 {
+                dont_starve_world = read_bool(reader)?;
+            }
+            if v >= 241 {
+                not_the_bees_world = read_bool(reader)?;
+            }
+            if v >= 249 {
+                remix_world = read_bool(reader)?;
+            }
+            if v >= 266 {
+                no_traps_world = read_bool(reader)?;
+            }
+            if v >= 267 {
+                zenith_world = read_bool(reader)?;
+            }
+            if v >= 302 {
+                skyblock_world = read_bool(reader)?;
+            }
         }
 
-        let creation_time = if v >= 141 { reader.read_i64::<LittleEndian>()? } else { 0 };
-        let last_played = if v >= 284 { reader.read_i64::<LittleEndian>()? } else { 0 };
+        let creation_time = if v >= 141 {
+            reader.read_i64::<LittleEndian>()?
+        } else {
+            0
+        };
+        let last_played = if v >= 284 {
+            reader.read_i64::<LittleEndian>()?
+        } else {
+            0
+        };
 
         let moon_type = reader.read_u8()?;
 
@@ -470,7 +496,11 @@ impl WorldHeader {
         let _invasion_size = reader.read_i32::<LittleEndian>()?;
         let _invasion_type = reader.read_i32::<LittleEndian>()?;
         let _invasion_x = reader.read_f64::<LittleEndian>()?;
-        let _slime_rain_time = if v >= 118 { reader.read_f64::<LittleEndian>()? } else { 0.0 };
+        let _slime_rain_time = if v >= 118 {
+            reader.read_f64::<LittleEndian>()?
+        } else {
+            0.0
+        };
         let _sundial_cooldown = if v >= 113 { reader.read_u8()? } else { 0 };
 
         let raining = read_bool(reader)?;
@@ -507,13 +537,27 @@ impl WorldHeader {
                 let _ = read_string(reader)?;
             }
         }
-        if v >= 99 { let _ = read_bool(reader)?; } // saved_angler
-        if v >= 101 { let _ = reader.read_i32::<LittleEndian>()?; } // angler_quest
-        if v >= 104 { let _ = read_bool(reader)?; } // saved_stylist
-        if v >= 129 { let _ = read_bool(reader)?; } // saved_tax_collector
-        if v >= 201 { let _ = read_bool(reader)?; } // saved_golfer
-        if v >= 107 { let _ = reader.read_i32::<LittleEndian>()?; } // invasion_size_start
-        if v >= 108 { let _ = reader.read_i32::<LittleEndian>()?; } // cultist_delay
+        if v >= 99 {
+            let _ = read_bool(reader)?;
+        } // saved_angler
+        if v >= 101 {
+            let _ = reader.read_i32::<LittleEndian>()?;
+        } // angler_quest
+        if v >= 104 {
+            let _ = read_bool(reader)?;
+        } // saved_stylist
+        if v >= 129 {
+            let _ = read_bool(reader)?;
+        } // saved_tax_collector
+        if v >= 201 {
+            let _ = read_bool(reader)?;
+        } // saved_golfer
+        if v >= 107 {
+            let _ = reader.read_i32::<LittleEndian>()?;
+        } // invasion_size_start
+        if v >= 108 {
+            let _ = reader.read_i32::<LittleEndian>()?;
+        } // cultist_delay
 
         if v >= 109 {
             let kill_count_len = reader.read_i16::<LittleEndian>()?;
@@ -522,7 +566,9 @@ impl WorldHeader {
             }
         }
 
-        if v >= 128 { let _ = read_bool(reader)?; } // fast_forward_time_to_dawn
+        if v >= 128 {
+            let _ = read_bool(reader)?;
+        } // fast_forward_time_to_dawn
 
         if v >= 131 {
             downed_fishron = read_bool(reader)?;
@@ -565,16 +611,24 @@ impl WorldHeader {
             let _sandstorm_intended_severity = reader.read_f32::<LittleEndian>()?;
         }
 
-        if v >= 178 { let _ = read_bool(reader)?; } // saved_bartender
-        if v > 194 { let _ = reader.read_u8()?; } // mushroom_bg
-        if v >= 215 { let _ = reader.read_u8()?; } // underworld_bg
+        if v >= 178 {
+            let _ = read_bool(reader)?;
+        } // saved_bartender
+        if v > 194 {
+            let _ = reader.read_u8()?;
+        } // mushroom_bg
+        if v >= 215 {
+            let _ = reader.read_u8()?;
+        } // underworld_bg
         if v > 195 {
             let _ = reader.read_u8()?;
             let _ = reader.read_u8()?;
             let _ = reader.read_u8()?;
         }
 
-        if v >= 204 { let _ = read_bool(reader)?; } // combat_book_was_used
+        if v >= 204 {
+            let _ = read_bool(reader)?;
+        } // combat_book_was_used
 
         if v >= 207 {
             let _ = reader.read_i32::<LittleEndian>()?; // lantern_night_cooldown

@@ -1,8 +1,8 @@
 //! Terraria Section 3 (Chests) parser and serializer.
 
-use std::io::{Read, Write};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use serde::{Deserialize, Serialize};
+use std::io::{Read, Write};
 use terraria_core::prelude::ItemId;
 
 use crate::binary::{read_string, write_string};
@@ -84,7 +84,11 @@ pub fn read_chests<R: Read>(reader: &mut R, version: u32) -> Result<Vec<Chest>, 
             } else if stack < 0 {
                 let id = ItemId(reader.read_i32::<LittleEndian>()?);
                 let prefix = reader.read_u8()?;
-                items.push(ChestItem { id, stack: 1, prefix });
+                items.push(ChestItem {
+                    id,
+                    stack: 1,
+                    prefix,
+                });
             } else {
                 items.push(ChestItem::EMPTY);
             }

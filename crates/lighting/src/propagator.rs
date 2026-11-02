@@ -1,12 +1,18 @@
 //! Asynchronous / parallel BFS light propagation system.
 
+use crate::light_map::{LightColor, LightMap};
 use std::collections::VecDeque;
 use terraria_core::prelude::TilePos;
 use terraria_world::prelude::{TileRegistry, WorldMap};
-use crate::light_map::{LightColor, LightMap};
 
 pub struct LightPropagator {
     queue: VecDeque<TilePos>,
+}
+
+impl Default for LightPropagator {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl LightPropagator {
@@ -62,8 +68,13 @@ impl LightPropagator {
                 let pos = TilePos::new(x, y);
                 if let Some(tile) = world.get_tile(pos) {
                     if tile.is_active() {
-                        if let Some(props) = registry.get(terraria_core::prelude::TileId(tile.tile_id)) {
-                            if props.light_emission.r > 0 || props.light_emission.g > 0 || props.light_emission.b > 0 {
+                        if let Some(props) =
+                            registry.get(terraria_core::prelude::TileId(tile.tile_id))
+                        {
+                            if props.light_emission.r > 0
+                                || props.light_emission.g > 0
+                                || props.light_emission.b > 0
+                            {
                                 let emitter_color = LightColor::new(
                                     props.light_emission.r as f32 / 255.0,
                                     props.light_emission.g as f32 / 255.0,
@@ -84,12 +95,7 @@ impl LightPropagator {
         const DECAY_SOLID: f32 = 0.65;
         const LIGHT_THRESHOLD: f32 = 0.04;
 
-        let neighbors = [
-            (-1, 0),
-            (1, 0),
-            (0, -1),
-            (0, 1),
-        ];
+        let neighbors = [(-1, 0), (1, 0), (0, -1), (0, 1)];
 
         while let Some(current_pos) = self.queue.pop_front() {
             let current_light = light_map.get(current_pos);
@@ -165,11 +171,20 @@ mod tests {
         propagator.compute_lighting(&world, &registry, &mut light_map);
 
         let center_light = light_map.get(torch_pos);
-        assert!(center_light.r > 0.9, "Torch should emit bright light at center");
+        assert!(
+            center_light.r > 0.9,
+            "Torch should emit bright light at center"
+        );
 
         // Light should propagate outward to neighbors
         let neighbor_light = light_map.get(TilePos::new(26, 25));
-        assert!(neighbor_light.r > 0.7, "Neighbor should receive diffused light");
-        assert!(neighbor_light.r < center_light.r, "Light should decay with distance");
+        assert!(
+            neighbor_light.r > 0.7,
+            "Neighbor should receive diffused light"
+        );
+        assert!(
+            neighbor_light.r < center_light.r,
+            "Light should decay with distance"
+        );
     }
 }

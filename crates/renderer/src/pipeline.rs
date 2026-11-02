@@ -58,6 +58,12 @@ impl CameraUniform {
     }
 }
 
+impl Default for CameraUniform {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Embedded WGSL shader source code.
 pub const SHADER_SOURCE: &str = r#"
 struct CameraUniform {

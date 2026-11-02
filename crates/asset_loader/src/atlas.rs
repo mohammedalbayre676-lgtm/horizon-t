@@ -28,7 +28,15 @@ impl AtlasRect {
     /// Computes the exact sub-UV coordinates for a specific (frame_x, frame_y, frame_w, frame_h)
     /// within this allocated texture.
     #[inline]
-    pub fn sub_uv(&self, frame_x: i32, frame_y: i32, frame_w: u32, frame_h: u32, atlas_w: f32, atlas_h: f32) -> [f32; 4] {
+    pub fn sub_uv(
+        &self,
+        frame_x: i32,
+        frame_y: i32,
+        frame_w: u32,
+        frame_h: u32,
+        atlas_w: f32,
+        atlas_h: f32,
+    ) -> [f32; 4] {
         let fx = (self.pixel_x as i32 + frame_x).max(0) as f32;
         let fy = (self.pixel_y as i32 + frame_y).max(0) as f32;
         let fw = frame_w as f32;
@@ -72,7 +80,7 @@ impl TextureAtlas {
         for y in 0..16 {
             for x in 0..16 {
                 let idx = ((y * size + x) * 4) as usize;
-                pixels[idx] = 255;     // R
+                pixels[idx] = 255; // R
                 pixels[idx + 1] = 255; // G
                 pixels[idx + 2] = 255; // B
                 pixels[idx + 3] = 255; // A
@@ -100,8 +108,18 @@ impl TextureAtlas {
         );
 
         let free_rects = vec![
-            FreeRect { x: 18, y: 0, w: size - 18, h: 18 },
-            FreeRect { x: 0, y: 18, w: size, h: size - 18 },
+            FreeRect {
+                x: 18,
+                y: 0,
+                w: size - 18,
+                h: 18,
+            },
+            FreeRect {
+                x: 0,
+                y: 18,
+                w: size,
+                h: size - 18,
+            },
         ];
 
         Self {
@@ -194,7 +212,8 @@ impl TextureAtlas {
             let dst_end = dst_start + (texture.width * 4) as usize;
 
             if src_end <= texture.pixels.len() && dst_end <= self.pixels.len() {
-                self.pixels[dst_start..dst_end].copy_from_slice(&texture.pixels[src_start..src_end]);
+                self.pixels[dst_start..dst_end]
+                    .copy_from_slice(&texture.pixels[src_start..src_end]);
             }
         }
 

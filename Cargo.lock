@@ -1630,7 +1630,9 @@ version = "0.1.0"
 dependencies = [
  "glam",
  "serde",
+ "terraria_asset_loader",
  "terraria_core",
+ "tracing",
 ]
 
 [[package]]
@@ -1658,6 +1660,7 @@ dependencies = [
  "serde",
  "terraria_core",
  "terraria_items",
+ "terraria_world",
 ]
 
 [[package]]
@@ -1695,6 +1698,7 @@ dependencies = [
 name = "terraria_liquids"
 version = "0.1.0"
 dependencies = [
+ "glam",
  "terraria_core",
  "terraria_world",
 ]

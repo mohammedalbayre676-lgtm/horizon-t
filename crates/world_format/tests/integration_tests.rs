@@ -1,7 +1,7 @@
 //! Integration and edge-case tests for Terraria .wld binary parser and RLE decompressor.
 
-use std::io::Cursor;
 use byteorder::WriteBytesExt;
+use std::io::Cursor;
 use terraria_core::prelude::{LiquidType, SlopeType, TileId, TilePos, WallId};
 use terraria_world::prelude::{Tile, TileFlags, WorldMap};
 use terraria_world_format::chests::Chest;
@@ -21,11 +21,14 @@ fn test_corrupt_tile_stream_out_of_bounds() {
     // Create a tile stream where run_length pushes y beyond height
     let mut corrupt_data = Vec::new();
     corrupt_data.write_u8(0x40).unwrap(); // flags1: no flags, RLE 1-byte follows
-    corrupt_data.write_u8(20).unwrap();   // run length 20, but height is only 10!
+    corrupt_data.write_u8(20).unwrap(); // run length 20, but height is only 10!
 
     let mut cursor = Cursor::new(corrupt_data);
     let result = read_tiles(&mut cursor, &map, width, height, &tile_frame_important);
-    assert!(matches!(result, Err(WorldFormatError::CorruptTileData { x: 0, y: 0 })));
+    assert!(matches!(
+        result,
+        Err(WorldFormatError::CorruptTileData { x: 0, y: 0 })
+    ));
 }
 
 #[test]
@@ -276,11 +279,13 @@ fn test_world_storage_tempfile_roundtrip() {
     let temp_dir = std::env::temp_dir();
     let file_path = temp_dir.join("test_horizon_world.wld");
 
-    let mut header = WorldHeader::default();
-    header.world_name = "File Persistence World".to_string();
-    header.world_id = 777888;
-    header.max_tiles_x = 64;
-    header.max_tiles_y = 64;
+    let header = WorldHeader {
+        world_name: "File Persistence World".to_string(),
+        world_id: 777888,
+        max_tiles_x: 64,
+        max_tiles_y: 64,
+        ..WorldHeader::default()
+    };
 
     let map = WorldMap::new(64, 64);
     let mut tile = Tile::EMPTY;
@@ -297,6 +302,8 @@ fn test_world_storage_tempfile_roundtrip() {
         chests: vec![chest],
         signs: vec![sign],
         entities: Vec::new(),
+        town_npcs: Vec::new(),
+        rooms: Vec::new(),
     };
 
     // Save to disk

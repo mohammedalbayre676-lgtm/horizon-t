@@ -1,8 +1,8 @@
 //! Chunk container storing 32x32 tiles (1024 tiles = 16 KB payload) with dirty flags.
 
-use serde::{Deserialize, Serialize};
-use terraria_core::prelude::{CHUNK_AREA, CHUNK_SIZE, ChunkPos};
 use crate::tile::Tile;
+use serde::{Deserialize, Serialize};
+use terraria_core::prelude::{ChunkPos, CHUNK_AREA, CHUNK_SIZE};
 
 /// Chunk dirty flags for asynchronous subsystem update passes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -76,9 +76,9 @@ mod serde_arrays {
                 A: SeqAccess<'de>,
             {
                 let mut arr = [Tile::EMPTY; CHUNK_AREA];
-                for i in 0..CHUNK_AREA {
+                for slot in &mut arr {
                     if let Some(tile) = seq.next_element()? {
-                        arr[i] = tile;
+                        *slot = tile;
                     } else {
                         break;
                     }

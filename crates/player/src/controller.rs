@@ -163,12 +163,21 @@ impl PlayerController {
             player.jump_released = true;
         }
 
+        let was_airborne = !player.body.on_ground;
+
         // 4. Run physics integration and collision resolution
         CollisionSolver::step(&mut player.body, world, registry);
 
         // 5. Collision reactions: ceiling / ground cancel jump hold timer
         if player.body.against_ceiling || player.body.on_ground {
             player.jump_hold_timer = 0;
+        }
+
+        // 5b. Landing fall damage check
+        if was_airborne && player.body.on_ground {
+            player.check_fall_damage();
+        } else if player.body.velocity.y <= 0.0 || player.body.on_ground || player.is_grappled {
+            player.fall_start_y = player.body.position.y();
         }
 
         // 6. Update entity timers
@@ -565,5 +574,33 @@ mod tests {
         // Clamping bounds
         camera.clamp_to_world(Vec2::new(0.0, 0.0), Vec2::new(50.0, 50.0));
         assert_eq!(camera.position, WorldPos::new(50.0, 50.0));
+    }
+
+    #[test]
+    fn test_fall_damage_formula_and_grapple_cancel() {
+        let mut player = PlayerState::new("Hero", WorldPos::new(100.0, 100.0));
+        assert_eq!(player.hp, 100);
+
+        // Falling 20 tiles (320 px) -> Safe fall (threshold is 25 tiles)
+        player.fall_start_y = 100.0;
+        player.body.position = WorldPos::new(100.0, 420.0);
+        let dmg = player.check_fall_damage();
+        assert_eq!(dmg, 0, "Falling 20 tiles must deal 0 fall damage");
+        assert_eq!(player.hp, 100);
+
+        // Falling 30 tiles (480 px) -> Exceeds safe threshold by 5 tiles: (30 - 25) * 10 = 50 damage
+        player.fall_start_y = 100.0;
+        player.body.position = WorldPos::new(100.0, 580.0);
+        let dmg2 = player.check_fall_damage();
+        assert_eq!(dmg2, 50, "Falling 30 tiles must deal 50 damage");
+        assert_eq!(player.hp, 50);
+
+        // Grappled fall cancel: player grappled to wall cancels all fall damage
+        player.fall_start_y = 100.0;
+        player.body.position = WorldPos::new(100.0, 800.0); // 43.75 tiles fall
+        player.is_grappled = true;
+        let dmg3 = player.check_fall_damage();
+        assert_eq!(dmg3, 0, "Grappling hook latch must completely negate fall damage");
+        assert_eq!(player.hp, 50);
     }
 }

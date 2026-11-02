@@ -4,6 +4,6 @@ pub mod recipe;
 pub mod registry;
 
 pub mod prelude {
-    pub use crate::recipe::Recipe;
+    pub use crate::recipe::{Recipe, RecipeCategory};
     pub use crate::registry::RecipeRegistry;
 }

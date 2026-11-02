@@ -113,7 +113,27 @@ impl Tile {
 
     #[inline]
     pub fn is_solid(&self) -> bool {
-        self.is_active() && !self.is_in_active()
+        if !self.is_active() || self.is_in_active() {
+            return false;
+        }
+        !matches!(
+            self.tile_id,
+            3   // Plants / weeds / flowers
+            | 4 // Torches
+            | 5 // Trees (decorative trunk & foliage)
+            | 13 // Bottles / alchemy
+            | 20 // Saplings
+            | 24 // Cobweb
+            | 28 // Pots
+            | 31 // Shadow Orb
+            | 33 | 34 | 35 | 36 // Chandeliers, Lanterns
+            | 42 // Hanging Lanterns
+            | 73 // Tall plants
+            | 82 | 83 | 84 // Herbs
+            | 167 // Ambient foliage
+            | 185 // Small ambient rocks & debris
+            | 187 // Stalactites & decorative foliage
+        )
     }
 
     #[inline]
@@ -189,6 +209,10 @@ impl Tile {
 
     #[inline]
     pub fn set_wire_red(&mut self, wire: bool) {
-        if wire { self.wire_flags |= 0b0001; } else { self.wire_flags &= !0b0001; }
+        if wire {
+            self.wire_flags |= 0b0001;
+        } else {
+            self.wire_flags &= !0b0001;
+        }
     }
 }
