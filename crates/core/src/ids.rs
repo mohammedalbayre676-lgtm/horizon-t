@@ -34,6 +34,11 @@ impl TileId {
     pub const ICE_BLOCK: Self = Self(161);
     pub const CRIMSON_GRASS: Self = Self(199);
     pub const CRIMSTONE: Self = Self(203);
+    pub const BLUE_DUNGEON_BRICK: Self = Self(41);
+    pub const GREEN_DUNGEON_BRICK: Self = Self(43);
+    pub const PINK_DUNGEON_BRICK: Self = Self(44);
+    pub const SPIKES: Self = Self(48);
+    pub const BOOK_SHELF: Self = Self(50);
 
     #[inline]
     pub const fn new(id: u16) -> Self {
@@ -57,6 +62,9 @@ impl WallId {
     pub const STONE: Self = Self(1);
     pub const DIRT_UNSAFE: Self = Self(2);
     pub const WOOD: Self = Self(4);
+    pub const BLUE_DUNGEON_WALL: Self = Self(7);
+    pub const GREEN_DUNGEON_WALL: Self = Self(8);
+    pub const PINK_DUNGEON_WALL: Self = Self(9);
 
     #[inline]
     pub const fn new(id: u16) -> Self {
@@ -128,6 +136,31 @@ impl ItemId {
     pub const GRENADE: Self = Self(168);
     pub const LIFE_CRYSTAL: Self = Self(29);
     pub const LESSER_MANA_POTION: Self = Self(110);
+    pub const SPACE_GUN: Self = Self(127);
+    pub const WATER_BOLT: Self = Self(165);
+    pub const VILETHORN: Self = Self(64);
+    pub const MAGIC_MISSILE: Self = Self(113);
+    pub const EMERALD_STAFF: Self = Self(742);
+    pub const RUBY_STAFF: Self = Self(743);
+    pub const DIAMOND_STAFF: Self = Self(744);
+    pub const FALLEN_STAR: Self = Self(75);
+    pub const MANA_CRYSTAL: Self = Self(111);
+    pub const MANA_POTION: Self = Self(220);
+    pub const METEOR_HELMET: Self = Self(123);
+    pub const METEOR_SUIT: Self = Self(124);
+    pub const METEOR_LEGGINGS: Self = Self(125);
+    pub const SHADOW_HELMET: Self = Self(100);
+    pub const SHADOW_SCALEMAIL: Self = Self(101);
+    pub const SHADOW_GREAVES: Self = Self(102);
+    pub const CRIMSON_HELMET: Self = Self(792);
+    pub const CRIMSON_SCALEMAIL: Self = Self(793);
+    pub const CRIMSON_GREAVES: Self = Self(794);
+    pub const JUNGLE_HAT: Self = Self(228);
+    pub const JUNGLE_SHIRT: Self = Self(229);
+    pub const JUNGLE_PANTS: Self = Self(230);
+    pub const NECRO_HELMET: Self = Self(151);
+    pub const NECRO_BREASTPLATE: Self = Self(152);
+    pub const NECRO_GREAVES: Self = Self(153);
 
     #[inline]
     pub const fn new(id: i32) -> Self {
@@ -169,6 +202,14 @@ impl NpcId {
     pub const JUNGLE_BAT: Self = Self(51);
     pub const EATER_OF_SOULS: Self = Self(6);
     pub const CRIMERA: Self = Self(173);
+    pub const SKELETRON_HEAD: Self = Self(35);
+    pub const SKELETRON_HAND: Self = Self(36);
+    pub const OLD_MAN: Self = Self(37);
+    pub const DUNGEON_GUARDIAN: Self = Self(68);
+    pub const ANGRY_BONES: Self = Self(31);
+    pub const DARK_CASTER: Self = Self(34);
+    pub const CURSED_SKULL: Self = Self(32);
+    pub const CLOTHIER: Self = Self(38);
 
     #[inline]
     pub const fn new(id: i32) -> Self {
@@ -197,6 +238,15 @@ impl ProjectileId {
     pub const AMETHYST_HOOK: Self = Self(230);
     pub const DIAMOND_HOOK: Self = Self(235);
     pub const DUAL_HOOK: Self = Self(236);
+    pub const GREEN_LASER: Self = Self(20);
+    pub const WATER_BOLT_PROJ: Self = Self(27);
+    pub const VILETHORN_TIP: Self = Self(7);
+    pub const VILETHORN_BODY: Self = Self(8);
+    pub const MAGIC_MISSILE_PROJ: Self = Self(16);
+    pub const EMERALD_BOLT: Self = Self(123);
+    pub const RUBY_BOLT: Self = Self(124);
+    pub const DIAMOND_BOLT: Self = Self(125);
+    pub const SKELETRON_SKULL: Self = Self(270);
 
     #[inline]
     pub const fn new(id: i32) -> Self {

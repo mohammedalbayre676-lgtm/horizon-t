@@ -119,11 +119,75 @@ pub fn sell_item_from_slot(
     Ok(sell_price)
 }
 
-/// Calculate Nurse healing fee (75 copper coins per missing HP).
+/// Parameters determining Nurse treatment cost matching Terraria's `GetNurseHealCost`.
+#[derive(Debug, Clone, Copy)]
+pub struct NursePricingParams {
+    pub downed_eye_of_cthulhu: bool,
+    pub downed_eater_or_brain: bool,
+    pub downed_skeletron: bool,
+    pub hardmode: bool,
+    pub downed_mech_boss: bool,
+    pub downed_plantera: bool,
+    pub downed_golem: bool,
+    pub expert_or_master: bool,
+    pub happiness_multiplier: f32,
+    pub discount_card: bool,
+    pub debuff_count: u32,
+}
+
+impl Default for NursePricingParams {
+    fn default() -> Self {
+        Self {
+            downed_eye_of_cthulhu: false,
+            downed_eater_or_brain: false,
+            downed_skeletron: false,
+            hardmode: false,
+            downed_mech_boss: false,
+            downed_plantera: false,
+            downed_golem: false,
+            expert_or_master: false,
+            happiness_multiplier: 1.0,
+            discount_card: false,
+            debuff_count: 0,
+        }
+    }
+}
+
+/// Calculate Nurse healing fee in copper coins based on exact Terraria IL logic.
 #[inline]
-pub fn nurse_heal_cost(current_hp: i32, max_hp: i32) -> i64 {
-    let missing = (max_hp - current_hp).max(0);
-    (missing as i64) * 75
+pub fn nurse_heal_cost(current_hp: i32, max_hp: i32, params: &NursePricingParams) -> i64 {
+    let missing = (max_hp - current_hp).max(0) as i64;
+    let base_units = missing + (params.debuff_count as i64 * 100);
+    if base_units == 0 {
+        return 0;
+    }
+
+    let mult: i64 = if params.downed_golem {
+        200
+    } else if params.downed_plantera {
+        150
+    } else if params.downed_mech_boss {
+        100
+    } else if params.hardmode {
+        60
+    } else if params.downed_skeletron {
+        25
+    } else if params.downed_eater_or_brain {
+        10
+    } else if params.downed_eye_of_cthulhu {
+        3
+    } else {
+        1
+    };
+
+    let mut cost = base_units * mult;
+    if params.expert_or_master {
+        cost *= 2;
+    }
+    if params.discount_card {
+        cost = (cost as f32 * 0.8) as i64;
+    }
+    (cost as f32 * params.happiness_multiplier).round().max(1.0) as i64
 }
 
 /// Performs a healing service via the Nurse NPC.
@@ -131,12 +195,13 @@ pub fn nurse_heal_player(
     inventory: &mut Inventory,
     current_hp: &mut i32,
     max_hp: i32,
+    params: &NursePricingParams,
 ) -> Result<i64, &'static str> {
     if *current_hp >= max_hp {
         return Err("Already at full health");
     }
 
-    let cost = nurse_heal_cost(*current_hp, max_hp);
+    let cost = nurse_heal_cost(*current_hp, max_hp, params);
     if inventory.total_copper_wealth() < cost {
         return Err("Not enough coins for medical treatment");
     }
@@ -230,14 +295,30 @@ mod tests {
 
         let mut hp = 60;
         let max_hp = 100;
-        // Missing 40 HP * 75 copper = 3,000 copper (30 Silver)
-        let cost = nurse_heal_player(&mut inv, &mut hp, max_hp).unwrap();
-        assert_eq!(cost, 3_000);
+        let params_default = NursePricingParams::default();
+
+        // Base game start: missing 40 HP * 1 copper = 40 copper
+        let cost_base = nurse_heal_cost(hp, max_hp, &params_default);
+        assert_eq!(cost_base, 40);
+
+        // After Eye of Cthulhu: 40 * 3 = 120 copper
+        let mut params_eoc = params_default;
+        params_eoc.downed_eye_of_cthulhu = true;
+        assert_eq!(nurse_heal_cost(hp, max_hp, &params_eoc), 120);
+
+        // After Skeletron: 40 * 25 = 1000 copper
+        let mut params_skel = params_default;
+        params_skel.downed_skeletron = true;
+        assert_eq!(nurse_heal_cost(hp, max_hp, &params_skel), 1000);
+
+        // Perform actual heal with base parameters
+        let cost = nurse_heal_player(&mut inv, &mut hp, max_hp, &params_default).unwrap();
+        assert_eq!(cost, 40);
         assert_eq!(hp, 100);
-        assert_eq!(inv.total_copper_wealth(), 7_000);
+        assert_eq!(inv.total_copper_wealth(), 9_960);
 
         // Healing when already full should fail
-        let res2 = nurse_heal_player(&mut inv, &mut hp, max_hp);
+        let res2 = nurse_heal_player(&mut inv, &mut hp, max_hp, &params_default);
         assert_eq!(res2, Err("Already at full health"));
     }
 }

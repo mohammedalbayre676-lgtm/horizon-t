@@ -39,6 +39,12 @@ pub struct Projectile {
     pub pull_speed: f32,
     #[serde(default)]
     pub origin_pos: WorldPos,
+    #[serde(default)]
+    pub bounces_left: u8,
+    #[serde(default)]
+    pub target_cursor: Option<Vec2>,
+    #[serde(default)]
+    pub pass_through_tiles: bool,
 }
 
 impl Projectile {
@@ -67,6 +73,9 @@ impl Projectile {
             max_range: 0.0,
             pull_speed: 0.0,
             origin_pos: pos,
+            bounces_left: 0,
+            target_cursor: None,
+            pass_through_tiles: false,
         }
     }
 
@@ -98,6 +107,9 @@ impl Projectile {
             max_range: 0.0,
             pull_speed: 0.0,
             origin_pos: pos,
+            bounces_left: 0,
+            target_cursor: None,
+            pass_through_tiles: false,
         }
     }
 
@@ -128,6 +140,9 @@ impl Projectile {
             max_range: 0.0,
             pull_speed: 0.0,
             origin_pos: pos,
+            bounces_left: 0,
+            target_cursor: None,
+            pass_through_tiles: false,
         }
     }
 
@@ -170,6 +185,211 @@ impl Projectile {
             max_range,
             pull_speed,
             origin_pos: pos,
+            bounces_left: 0,
+            target_cursor: None,
+            pass_through_tiles: false,
+        }
+    }
+
+
+    /// Spawns a Space Gun Laser (Projectile ID 20): Pierces up to 2 enemies (hits 3 total), linear travel.
+    pub fn new_laser(
+        id: EntityId,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+    ) -> Self {
+        let mut body = PhysicsBody::new(pos, Vec2::new(12.0, 12.0));
+        body.velocity = velocity;
+        body.gravity = 0.0;
+        Self {
+            id,
+            proj_type: ProjectileId(20),
+            damage,
+            knockback,
+            owner_id,
+            penetrations: 3,
+            lifetime_ticks: 600,
+            rotation: velocity.y.atan2(velocity.x),
+            body,
+            active: true,
+            hook_state: HookState::None,
+            max_range: 0.0,
+            pull_speed: 0.0,
+            origin_pos: pos,
+            bounces_left: 0,
+            target_cursor: None,
+            pass_through_tiles: false,
+        }
+    }
+
+    /// Spawns a Water Bolt (Projectile ID 27): Bounces off walls up to 5 times, pierces up to 5 enemies.
+    pub fn new_water_bolt(
+        id: EntityId,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+    ) -> Self {
+        let mut body = PhysicsBody::new(pos, Vec2::new(14.0, 14.0));
+        body.velocity = velocity;
+        body.gravity = 0.0;
+        Self {
+            id,
+            proj_type: ProjectileId(27),
+            damage,
+            knockback,
+            owner_id,
+            penetrations: 5,
+            lifetime_ticks: 600,
+            rotation: velocity.y.atan2(velocity.x),
+            body,
+            active: true,
+            hook_state: HookState::None,
+            max_range: 0.0,
+            pull_speed: 0.0,
+            origin_pos: pos,
+            bounces_left: 5,
+            target_cursor: None,
+            pass_through_tiles: false,
+        }
+    }
+
+    /// Spawns a Vilethorn segment (Projectile ID 7): Pierces walls and hits repeatedly.
+    pub fn new_vilethorn(
+        id: EntityId,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+    ) -> Self {
+        let mut body = PhysicsBody::new(pos, Vec2::new(18.0, 18.0));
+        body.velocity = velocity;
+        body.gravity = 0.0;
+        Self {
+            id,
+            proj_type: ProjectileId(7),
+            damage,
+            knockback,
+            owner_id,
+            penetrations: 7,
+            lifetime_ticks: 32,
+            rotation: velocity.y.atan2(velocity.x),
+            body,
+            active: true,
+            hook_state: HookState::None,
+            max_range: 0.0,
+            pull_speed: 0.0,
+            origin_pos: pos,
+            bounces_left: 0,
+            target_cursor: None,
+            pass_through_tiles: true,
+        }
+    }
+
+    /// Spawns a Magic Missile (Projectile ID 16): Steerable projectile that tracks mouse cursor while held.
+    pub fn new_magic_missile(
+        id: EntityId,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+        target_cursor: Option<Vec2>,
+    ) -> Self {
+        let mut body = PhysicsBody::new(pos, Vec2::new(14.0, 14.0));
+        body.velocity = velocity;
+        body.gravity = 0.0;
+        Self {
+            id,
+            proj_type: ProjectileId(16),
+            damage,
+            knockback,
+            owner_id,
+            penetrations: 1,
+            lifetime_ticks: 600,
+            rotation: velocity.y.atan2(velocity.x),
+            body,
+            active: true,
+            hook_state: HookState::None,
+            max_range: 0.0,
+            pull_speed: 0.0,
+            origin_pos: pos,
+            bounces_left: 0,
+            target_cursor,
+            pass_through_tiles: false,
+        }
+    }
+
+    /// Spawns a Gem Staff Bolt (Emerald = 123, Ruby = 124, Diamond = 125).
+    #[allow(clippy::too_many_arguments)]
+    pub fn new_gem_bolt(
+        id: EntityId,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+        proj_type: ProjectileId,
+        penetrations: i32,
+    ) -> Self {
+        let mut body = PhysicsBody::new(pos, Vec2::new(12.0, 12.0));
+        body.velocity = velocity;
+        body.gravity = 0.0;
+        Self {
+            id,
+            proj_type,
+            damage,
+            knockback,
+            owner_id,
+            penetrations,
+            lifetime_ticks: 600,
+            rotation: velocity.y.atan2(velocity.x),
+            body,
+            active: true,
+            hook_state: HookState::None,
+            max_range: 0.0,
+            pull_speed: 0.0,
+            origin_pos: pos,
+            bounces_left: 0,
+            target_cursor: None,
+            pass_through_tiles: false,
+        }
+    }
+
+    /// Spawns a Skeletron Cursed Skull (Projectile ID 270) fired by Skeletron.
+    pub fn new_skeletron_skull(
+        id: EntityId,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+    ) -> Self {
+        let mut body = PhysicsBody::new(pos, Vec2::new(16.0, 16.0));
+        body.velocity = velocity;
+        body.gravity = 0.0;
+        Self {
+            id,
+            proj_type: ProjectileId(270),
+            damage,
+            knockback: 4.0,
+            owner_id,
+            penetrations: 1,
+            lifetime_ticks: 360,
+            rotation: velocity.y.atan2(velocity.x),
+            body,
+            active: true,
+            hook_state: HookState::None,
+            max_range: 0.0,
+            pull_speed: 0.0,
+            origin_pos: pos,
+            bounces_left: 0,
+            target_cursor: None,
+            pass_through_tiles: false,
         }
     }
 
@@ -262,10 +482,26 @@ impl Projectile {
             return;
         }
 
+        // Steering for Magic Missile
+        if let Some(target) = self.target_cursor {
+            let to_target = target - self.body.position.0;
+            if to_target.length_squared() > 1.0 {
+                let current_speed = self.body.velocity.length().max(4.0);
+                let desired_vel = to_target.normalize() * current_speed;
+                self.body.velocity = self.body.velocity * 0.86 + desired_vel * 0.14;
+            }
+        }
+
         // Standard ballistic projectile logic
         self.body.velocity.y += self.body.gravity;
 
-        if self.proj_type.0 == 1 {
+        if self.proj_type.0 == 1
+            || self.proj_type.0 == 20
+            || self.proj_type.0 == 27
+            || self.proj_type.0 == 16
+            || (121..=125).contains(&self.proj_type.0)
+            || self.proj_type.0 == 270
+        {
             self.rotation = self.body.velocity.y.atan2(self.body.velocity.x);
         } else if self.proj_type.0 == 3 {
             self.rotation += 0.35;
@@ -279,10 +515,26 @@ impl Projectile {
         let tx = (center_x / TILE_SIZE).floor() as i32;
         let ty = (center_y / TILE_SIZE).floor() as i32;
 
-        if let Some(tile) = world.get_tile(TilePos::new(tx, ty)) {
-            if tile.is_solid() {
-                self.active = false;
-                return;
+        if !self.pass_through_tiles {
+            if let Some(tile) = world.get_tile(TilePos::new(tx, ty)) {
+                if tile.is_solid() {
+                    if self.bounces_left > 0 {
+                        self.bounces_left -= 1;
+                        let curr_tx = (self.body.position.x() / TILE_SIZE).floor() as i32;
+                        let curr_ty = (self.body.position.y() / TILE_SIZE).floor() as i32;
+                        if tx != curr_tx {
+                            self.body.velocity.x = -self.body.velocity.x;
+                        }
+                        if ty != curr_ty {
+                            self.body.velocity.y = -self.body.velocity.y;
+                        }
+                        self.rotation = self.body.velocity.y.atan2(self.body.velocity.x);
+                        return;
+                    } else {
+                        self.active = false;
+                        return;
+                    }
+                }
             }
         }
 
@@ -437,5 +689,80 @@ mod tests {
             HookState::Retracting,
             "Hook must retract when exceeding max_range in open air"
         );
+    }
+
+    #[test]
+    fn test_water_bolt_bouncing_behavior() {
+        let world = WorldMap::new(20, 20);
+        let registry = TileRegistry::new();
+
+        let mut solid = Tile::EMPTY;
+        solid.set_active(true);
+        solid.set_type(TileId(1));
+        world.set_tile(TilePos::new(10, 5), solid);
+
+        let mut bolt = Projectile::new_water_bolt(
+            EntityId(20),
+            EntityId(1),
+            WorldPos::new(8.0 * TILE_SIZE, 5.0 * TILE_SIZE),
+            Vec2::new(4.5, 0.0),
+            19,
+            5.0,
+        );
+        assert_eq!(bolt.bounces_left, 5);
+
+        for _ in 0..10 {
+            bolt.step(&world, &registry);
+            if bolt.bounces_left < 5 { break; }
+        }
+        assert!(bolt.active);
+        assert_eq!(bolt.bounces_left, 4);
+        assert!(bolt.body.velocity.x < 0.0, "Velocity.x must invert on bounce");
+    }
+
+    #[test]
+    fn test_vilethorn_passes_through_solid_walls() {
+        let world = WorldMap::new(20, 20);
+        let registry = TileRegistry::new();
+
+        let mut solid = Tile::EMPTY;
+        solid.set_active(true);
+        solid.set_type(TileId(1));
+        world.set_tile(TilePos::new(10, 5), solid);
+
+        let mut thorn = Projectile::new_vilethorn(
+            EntityId(21),
+            EntityId(1),
+            WorldPos::new(10.0 * TILE_SIZE, 5.0 * TILE_SIZE),
+            Vec2::new(10.0, 0.0),
+            10,
+            1.0,
+        );
+        assert!(thorn.pass_through_tiles);
+
+        thorn.step(&world, &registry);
+        assert!(thorn.active, "Vilethorn must remain active inside solid tile");
+    }
+
+    #[test]
+    fn test_magic_missile_steering() {
+        let world = WorldMap::new(50, 50);
+        let registry = TileRegistry::new();
+
+        let mut missile = Projectile::new_magic_missile(
+            EntityId(22),
+            EntityId(1),
+            WorldPos::new(100.0, 100.0),
+            Vec2::new(6.0, 0.0),
+            35,
+            5.0,
+            Some(Vec2::new(100.0, 300.0)),
+        );
+
+        for _ in 0..10 {
+            missile.step(&world, &registry);
+        }
+
+        assert!(missile.body.velocity.y > 0.5, "Missile must steer downwards towards target cursor");
     }
 }

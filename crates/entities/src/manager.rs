@@ -110,6 +110,85 @@ impl EntityManager {
         id
     }
 
+    /// Spawns a Laser (Space Gun projectile).
+    pub fn spawn_laser(
+        &mut self,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+    ) -> EntityId {
+        let id = self.next_entity_id();
+        let proj = Projectile::new_laser(id, owner_id, pos, velocity, damage, knockback);
+        self.projectiles.push(proj);
+        id
+    }
+
+    /// Spawns a Water Bolt projectile.
+    pub fn spawn_water_bolt(
+        &mut self,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+    ) -> EntityId {
+        let id = self.next_entity_id();
+        let proj = Projectile::new_water_bolt(id, owner_id, pos, velocity, damage, knockback);
+        self.projectiles.push(proj);
+        id
+    }
+
+    /// Spawns a Vilethorn projectile.
+    pub fn spawn_vilethorn(
+        &mut self,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+    ) -> EntityId {
+        let id = self.next_entity_id();
+        let proj = Projectile::new_vilethorn(id, owner_id, pos, velocity, damage, knockback);
+        self.projectiles.push(proj);
+        id
+    }
+
+    /// Spawns a Magic Missile projectile.
+    pub fn spawn_magic_missile(
+        &mut self,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+        target_cursor: Option<Vec2>,
+    ) -> EntityId {
+        let id = self.next_entity_id();
+        let proj = Projectile::new_magic_missile(id, owner_id, pos, velocity, damage, knockback, target_cursor);
+        self.projectiles.push(proj);
+        id
+    }
+
+    /// Spawns a Gem Bolt projectile.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_gem_bolt(
+        &mut self,
+        owner_id: EntityId,
+        pos: WorldPos,
+        velocity: Vec2,
+        damage: i32,
+        knockback: f32,
+        proj_type: terraria_core::prelude::ProjectileId,
+        penetrations: i32,
+    ) -> EntityId {
+        let id = self.next_entity_id();
+        let proj = Projectile::new_gem_bolt(id, owner_id, pos, velocity, damage, knockback, proj_type, penetrations);
+        self.projectiles.push(proj);
+        id
+    }
+
     /// Spawns the Eye of Cthulhu boss.
     pub fn spawn_eye_of_cthulhu(&mut self, pos: WorldPos) -> EntityId {
         let id = self.next_entity_id();
@@ -194,6 +273,64 @@ impl EntityManager {
     pub fn spawn_demolitionist(&mut self, pos: WorldPos) -> EntityId {
         let id = self.next_entity_id();
         self.npcs.push(Npc::new_demolitionist(id, pos));
+        id
+    }
+
+    /// Spawns the Old Man at the Dungeon entrance.
+    pub fn spawn_old_man(&mut self, pos: WorldPos) -> EntityId {
+        let id = self.next_entity_id();
+        self.npcs.push(Npc::new_old_man(id, pos));
+        id
+    }
+
+    /// Spawns the Clothier NPC.
+    pub fn spawn_clothier(&mut self, pos: WorldPos) -> EntityId {
+        let id = self.next_entity_id();
+        self.npcs.push(Npc::new_clothier(id, pos));
+        id
+    }
+
+    /// Spawns Skeletron (Head + Left Hand + Right Hand).
+    pub fn spawn_skeletron(&mut self, head_pos: WorldPos) -> (EntityId, EntityId, EntityId) {
+        let head_id = self.next_entity_id();
+        self.npcs.push(Npc::new_skeletron_head(head_id, head_pos));
+
+        let left_id = self.next_entity_id();
+        let left_pos = WorldPos::new(head_pos.x() - 100.0, head_pos.y() + 40.0);
+        self.npcs.push(Npc::new_skeletron_hand(left_id, left_pos, true));
+
+        let right_id = self.next_entity_id();
+        let right_pos = WorldPos::new(head_pos.x() + 100.0, head_pos.y() + 40.0);
+        self.npcs.push(Npc::new_skeletron_hand(right_id, right_pos, false));
+
+        (head_id, left_id, right_id)
+    }
+
+    /// Spawns a Dungeon Guardian.
+    pub fn spawn_dungeon_guardian(&mut self, pos: WorldPos) -> EntityId {
+        let id = self.next_entity_id();
+        self.npcs.push(Npc::new_dungeon_guardian(id, pos));
+        id
+    }
+
+    /// Spawns an Angry Bones inside the Dungeon.
+    pub fn spawn_angry_bones(&mut self, pos: WorldPos) -> EntityId {
+        let id = self.next_entity_id();
+        self.npcs.push(Npc::new_angry_bones(id, pos));
+        id
+    }
+
+    /// Spawns a Dark Caster inside the Dungeon.
+    pub fn spawn_dark_caster(&mut self, pos: WorldPos) -> EntityId {
+        let id = self.next_entity_id();
+        self.npcs.push(Npc::new_dark_caster(id, pos));
+        id
+    }
+
+    /// Spawns a Cursed Skull inside the Dungeon.
+    pub fn spawn_cursed_skull(&mut self, pos: WorldPos) -> EntityId {
+        let id = self.next_entity_id();
+        self.npcs.push(Npc::new_cursed_skull(id, pos));
         id
     }
 
@@ -294,8 +431,27 @@ impl EntityManager {
                 );
 
                 if is_underground {
-                    // Underground Spawns: Skeletons, Cave Bats, Giant Worms
-                    if tick_number.is_multiple_of(3) {
+                    let is_dungeon = world.get_tile(ground_pos).is_some_and(|t| {
+                        let id = t.tile_id;
+                        id == terraria_core::prelude::TileId::BLUE_DUNGEON_BRICK.0
+                            || id == terraria_core::prelude::TileId::GREEN_DUNGEON_BRICK.0
+                            || id == terraria_core::prelude::TileId::PINK_DUNGEON_BRICK.0
+                    }) || world.get_tile(pos).is_some_and(|t| {
+                        let w = t.wall_id;
+                        w == terraria_core::prelude::WallId::BLUE_DUNGEON_WALL.0
+                            || w == terraria_core::prelude::WallId::GREEN_DUNGEON_WALL.0
+                            || w == terraria_core::prelude::WallId::PINK_DUNGEON_WALL.0
+                    });
+
+                    if is_dungeon {
+                        if tick_number.is_multiple_of(3) {
+                            self.spawn_angry_bones(spawn_world_pos);
+                        } else if tick_number.is_multiple_of(2) {
+                            self.spawn_dark_caster(spawn_world_pos);
+                        } else {
+                            self.spawn_cursed_skull(spawn_world_pos);
+                        }
+                    } else if tick_number.is_multiple_of(3) {
                         self.spawn_skeleton(spawn_world_pos);
                     } else if tick_number.is_multiple_of(2) {
                         self.spawn_cave_bat(spawn_world_pos);
@@ -485,5 +641,35 @@ mod tests {
             manager.projectiles[0].hook_state,
             crate::projectile::HookState::Retracting
         );
+    }
+
+    #[test]
+    fn test_spawn_skeletron_and_dungeon_entities() {
+        let mut manager = EntityManager::new();
+
+        let (head_id, left_id, right_id) = manager.spawn_skeletron(WorldPos::new(500.0, 300.0));
+        assert_eq!(head_id.0, 1);
+        assert_eq!(left_id.0, 2);
+        assert_eq!(right_id.0, 3);
+        assert_eq!(manager.npcs.len(), 3);
+        assert_eq!(manager.npcs[0].npc_type.0, 35); // Head
+        assert_eq!(manager.npcs[1].npc_type.0, 36); // Left hand
+        assert_eq!(manager.npcs[2].npc_type.0, 36); // Right hand
+
+        let guardian_id = manager.spawn_dungeon_guardian(WorldPos::new(500.0, 500.0));
+        assert_eq!(guardian_id.0, 4);
+        assert_eq!(manager.npcs[3].npc_type.0, 68);
+        assert_eq!(manager.npcs[3].defense, 9999);
+        assert_eq!(manager.npcs[3].damage, 9000);
+
+        let _bones_id = manager.spawn_angry_bones(WorldPos::new(600.0, 500.0));
+        assert_eq!(manager.npcs[4].npc_type.0, 31);
+        let _caster_id = manager.spawn_dark_caster(WorldPos::new(650.0, 500.0));
+        assert_eq!(manager.npcs[5].npc_type.0, 34);
+        let _skull_id = manager.spawn_cursed_skull(WorldPos::new(700.0, 500.0));
+        assert_eq!(manager.npcs[6].npc_type.0, 32);
+        let _clothier_id = manager.spawn_clothier(WorldPos::new(750.0, 500.0));
+        assert_eq!(manager.npcs[7].npc_type.0, 38);
+        assert!(manager.npcs[7].town_npc);
     }
 }

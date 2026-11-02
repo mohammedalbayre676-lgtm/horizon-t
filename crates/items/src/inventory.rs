@@ -18,6 +18,46 @@ pub enum SetBonus {
     Iron,
     Silver,
     Gold,
+    Meteor,
+    Shadow,
+    Crimson,
+    Jungle,
+    Necro,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct EquipmentStatModifiers {
+    pub max_mana_bonus: i32,
+    pub mana_cost_mult: f32,
+    pub magic_damage_mult: f32,
+    pub magic_crit_bonus: f32,
+    pub melee_speed_mult: f32,
+    pub ranged_damage_mult: f32,
+    pub all_damage_mult: f32,
+    pub movement_speed_mult: f32,
+    pub space_gun_zero_mana: bool,
+    pub has_shadow_trail: bool,
+    pub rapid_health_regen: bool,
+    pub ammo_conservation_chance: f32,
+}
+
+impl Default for EquipmentStatModifiers {
+    fn default() -> Self {
+        Self {
+            max_mana_bonus: 0,
+            mana_cost_mult: 1.0,
+            magic_damage_mult: 1.0,
+            magic_crit_bonus: 0.0,
+            melee_speed_mult: 1.0,
+            ranged_damage_mult: 1.0,
+            all_damage_mult: 1.0,
+            movement_speed_mult: 1.0,
+            space_gun_zero_mana: false,
+            has_shadow_trail: false,
+            rapid_health_regen: false,
+            ammo_conservation_chance: 0.0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -299,6 +339,21 @@ impl Inventory {
             727 => 1, // Wood Helmet
             728 => 1, // Wood Breastplate
             729 => 0, // Wood Greaves
+            123 => 5, // Meteor Helmet
+            124 => 6, // Meteor Suit
+            125 => 5, // Meteor Leggings
+            100 => 5, // Shadow Helmet
+            101 => 7, // Shadow Scalemail
+            102 => 6, // Shadow Greaves
+            792 => 6, // Crimson Helmet
+            793 => 7, // Crimson Scalemail
+            794 => 6, // Crimson Greaves
+            228 => 5, // Jungle Hat
+            229 => 6, // Jungle Shirt
+            230 => 6, // Jungle Pants
+            151 => 6, // Necro Helmet
+            152 => 7, // Necro Breastplate
+            153 => 6, // Necro Greaves
             _ => 0,
         }
     }
@@ -318,9 +373,86 @@ impl Inventory {
             Some((SetBonus::Gold, 3))
         } else if h == 727 && b == 728 && l == 729 {
             Some((SetBonus::Wood, 1))
+        } else if h == 123 && b == 124 && l == 125 {
+            Some((SetBonus::Meteor, 0)) // Meteor set bonus: Space Gun costs 0 mana!
+        } else if h == 100 && b == 101 && l == 102 {
+            Some((SetBonus::Shadow, 0)) // Shadow set bonus: +15% move speed & shadow trail
+        } else if h == 792 && b == 793 && l == 794 {
+            Some((SetBonus::Crimson, 0)) // Crimson set bonus: greatly accelerated life regen
+        } else if h == 228 && b == 229 && l == 230 {
+            Some((SetBonus::Jungle, 0)) // Jungle set bonus: -16% mana usage
+        } else if h == 151 && b == 152 && l == 153 {
+            Some((SetBonus::Necro, 0)) // Necro set bonus: 20% chance not to consume ammo
         } else {
             None
         }
+    }
+
+    /// Checks if Meteor Armor set is active so Space Gun uses zero mana.
+    #[inline]
+    pub fn space_gun_free_mana(&self) -> bool {
+        matches!(self.set_bonus(), Some((SetBonus::Meteor, _)))
+    }
+
+    /// Calculates comprehensive equipment bonuses across equipped armor and accessories.
+    pub fn get_equipment_stat_modifiers(&self) -> EquipmentStatModifiers {
+        let mut mods = EquipmentStatModifiers::default();
+
+        // 1. Individual piece bonuses
+        for piece in &self.armor {
+            match piece.id.0 {
+                123..=125 => {
+                    mods.magic_damage_mult += 0.09; // +9% magic damage per Meteor piece (+27% total)
+                }
+                100..=102 => {
+                    mods.melee_speed_mult += 0.07; // +7% melee speed per Shadow piece (+21% total)
+                }
+                792..=794 => {
+                    mods.all_damage_mult += 0.06; // +6% damage per Crimson piece (+18% total)
+                }
+                228 => {
+                    mods.max_mana_bonus += 40; // Jungle Hat +40 mana, +6% magic crit
+                    mods.magic_crit_bonus += 6.0;
+                }
+                229 => {
+                    mods.max_mana_bonus += 20; // Jungle Shirt +20 mana, +6% magic damage
+                    mods.magic_damage_mult += 0.06;
+                }
+                230 => {
+                    mods.max_mana_bonus += 20; // Jungle Pants +20 mana, +6% magic crit
+                    mods.magic_crit_bonus += 6.0;
+                }
+                151..=153 => {
+                    mods.ranged_damage_mult += 0.05; // +5% ranged damage per Necro piece (+15% total)
+                }
+                _ => {}
+            }
+        }
+
+        // 2. Set bonuses
+        if let Some((set, _)) = self.set_bonus() {
+            match set {
+                SetBonus::Meteor => {
+                    mods.space_gun_zero_mana = true;
+                }
+                SetBonus::Shadow => {
+                    mods.movement_speed_mult += 0.15; // +15% movement speed
+                    mods.has_shadow_trail = true;
+                }
+                SetBonus::Crimson => {
+                    mods.rapid_health_regen = true;
+                }
+                SetBonus::Jungle => {
+                    mods.mana_cost_mult -= 0.16; // -16% mana cost
+                }
+                SetBonus::Necro => {
+                    mods.ammo_conservation_chance = 0.20; // 20% chance not to consume ammo
+                }
+                _ => {}
+            }
+        }
+
+        mods
     }
 
     /// Total defense score from equipped armor pieces plus set bonus.
@@ -555,6 +687,61 @@ mod tests {
         assert!(inv.has_accessory(ItemId(54)));
         assert!(inv.has_accessory(ItemId(53)));
         assert!(!inv.has_accessory(ItemId(49)));
+    }
+
+    #[test]
+    fn test_advanced_armor_sets_and_bonuses() {
+        let mut inv = Inventory::new();
+
+        // 1. Meteor Armor Set
+        inv.armor[0] = Item::new(ItemId(123), 1); // Helmet (5 def)
+        inv.armor[1] = Item::new(ItemId(124), 1); // Suit (6 def)
+        inv.armor[2] = Item::new(ItemId(125), 1); // Leggings (5 def)
+        assert_eq!(inv.total_defense(), 16);
+        assert_eq!(inv.set_bonus(), Some((SetBonus::Meteor, 0)));
+        assert!(inv.space_gun_free_mana());
+        let meteor_mods = inv.get_equipment_stat_modifiers();
+        assert!(meteor_mods.space_gun_zero_mana);
+        assert!((meteor_mods.magic_damage_mult - 1.27).abs() < 0.001);
+
+        // 2. Jungle Armor Set
+        inv.armor[0] = Item::new(ItemId(228), 1); // Jungle Hat (5 def)
+        inv.armor[1] = Item::new(ItemId(229), 1); // Jungle Shirt (6 def)
+        inv.armor[2] = Item::new(ItemId(230), 1); // Jungle Pants (6 def)
+        assert_eq!(inv.total_defense(), 17);
+        assert_eq!(inv.set_bonus(), Some((SetBonus::Jungle, 0)));
+        let jungle_mods = inv.get_equipment_stat_modifiers();
+        assert_eq!(jungle_mods.max_mana_bonus, 80);
+        assert!((jungle_mods.mana_cost_mult - 0.84).abs() < 0.001);
+        assert_eq!(jungle_mods.magic_crit_bonus, 12.0);
+
+        // 3. Shadow Armor Set
+        inv.armor[0] = Item::new(ItemId(100), 1); // Shadow Helmet (5 def)
+        inv.armor[1] = Item::new(ItemId(101), 1); // Shadow Scalemail (7 def)
+        inv.armor[2] = Item::new(ItemId(102), 1); // Shadow Greaves (6 def)
+        assert_eq!(inv.total_defense(), 18);
+        assert_eq!(inv.set_bonus(), Some((SetBonus::Shadow, 0)));
+        let shadow_mods = inv.get_equipment_stat_modifiers();
+        assert!(shadow_mods.has_shadow_trail);
+        assert!((shadow_mods.movement_speed_mult - 1.15).abs() < 0.001);
+
+        // 4. Crimson Armor Set
+        inv.armor[0] = Item::new(ItemId(792), 1); // Crimson Helmet (6 def)
+        inv.armor[1] = Item::new(ItemId(793), 1); // Crimson Scalemail (7 def)
+        inv.armor[2] = Item::new(ItemId(794), 1); // Crimson Greaves (6 def)
+        assert_eq!(inv.total_defense(), 19);
+        assert_eq!(inv.set_bonus(), Some((SetBonus::Crimson, 0)));
+        let crimson_mods = inv.get_equipment_stat_modifiers();
+        assert!(crimson_mods.rapid_health_regen);
+
+        // 5. Necro Armor Set
+        inv.armor[0] = Item::new(ItemId(151), 1); // Necro Helmet (6 def)
+        inv.armor[1] = Item::new(ItemId(152), 1); // Necro Breastplate (7 def)
+        inv.armor[2] = Item::new(ItemId(153), 1); // Necro Greaves (6 def)
+        assert_eq!(inv.total_defense(), 19);
+        assert_eq!(inv.set_bonus(), Some((SetBonus::Necro, 0)));
+        let necro_mods = inv.get_equipment_stat_modifiers();
+        assert_eq!(necro_mods.ammo_conservation_chance, 0.20);
     }
 
     #[test]

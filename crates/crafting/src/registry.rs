@@ -289,6 +289,86 @@ impl RecipeRegistry {
             Some(TileId::new(16)),
             RecipeCategory::Tools,
         ));
+
+        // Milestone 9: Mana Crystal & Magic Weapons
+        // 3 Fallen Stars -> 1 Mana Crystal (by hand)
+        self.register(Recipe::with_category(
+            Item::new(ItemId::MANA_CRYSTAL, 1),
+            vec![Item::new(ItemId::FALLEN_STAR, 3)],
+            None,
+            RecipeCategory::Magic,
+        ));
+
+        // 2 Lesser Mana Potions + 1 Glowing Mushroom -> 1 Mana Potion (Placed Bottle / Tile 13)
+        self.register(Recipe::with_category(
+            Item::new(ItemId::MANA_POTION, 1),
+            vec![
+                Item::new(ItemId::LESSER_MANA_POTION, 2),
+                Item::new(ItemId::new(183), 1),
+            ],
+            Some(TileId::new(13)),
+            RecipeCategory::Potions,
+        ));
+
+        // 20 Meteorite Bars (Item 117) + 10 Fallen Stars -> Space Gun (Anvil / Tile 16)
+        self.register(Recipe::with_category(
+            Item::new(ItemId::SPACE_GUN, 1),
+            vec![
+                Item::new(ItemId::new(117), 20),
+                Item::new(ItemId::FALLEN_STAR, 10),
+            ],
+            Some(TileId::new(16)),
+            RecipeCategory::Weapons,
+        ));
+
+        // Meteor Armor (Anvil / Tile 16)
+        self.register(Recipe::with_category(
+            Item::new(ItemId::METEOR_HELMET, 1),
+            vec![Item::new(ItemId::new(117), 10)],
+            Some(TileId::new(16)),
+            RecipeCategory::Armor,
+        ));
+        self.register(Recipe::with_category(
+            Item::new(ItemId::METEOR_SUIT, 1),
+            vec![Item::new(ItemId::new(117), 20)],
+            Some(TileId::new(16)),
+            RecipeCategory::Armor,
+        ));
+        self.register(Recipe::with_category(
+            Item::new(ItemId::METEOR_LEGGINGS, 1),
+            vec![Item::new(ItemId::new(117), 15)],
+            Some(TileId::new(16)),
+            RecipeCategory::Armor,
+        ));
+
+        // Gem Staffs (Anvil / Tile 16)
+        self.register(Recipe::with_category(
+            Item::new(ItemId::EMERALD_STAFF, 1),
+            vec![
+                Item::new(ItemId::new(19), 10), // Gold Bar
+                Item::new(ItemId::new(180), 8), // Emerald
+            ],
+            Some(TileId::new(16)),
+            RecipeCategory::Weapons,
+        ));
+        self.register(Recipe::with_category(
+            Item::new(ItemId::RUBY_STAFF, 1),
+            vec![
+                Item::new(ItemId::new(19), 10), // Gold Bar
+                Item::new(ItemId::new(179), 8), // Ruby
+            ],
+            Some(TileId::new(16)),
+            RecipeCategory::Weapons,
+        ));
+        self.register(Recipe::with_category(
+            Item::new(ItemId::DIAMOND_STAFF, 1),
+            vec![
+                Item::new(ItemId::new(706), 10), // Platinum Bar
+                Item::new(ItemId::new(182), 8),  // Diamond
+            ],
+            Some(TileId::new(16)),
+            RecipeCategory::Weapons,
+        ));
     }
 
     /// Scans the tile grid within reaching distance (5.5 tiles) around player for crafting stations.
@@ -535,5 +615,38 @@ mod tests {
         assert_eq!(inv.count_item(ItemId::GRAPPLING_HOOK), 1);
         assert_eq!(inv.count_item(ItemId::CHAIN), 7); // 10 - 3 = 7
         assert_eq!(inv.count_item(ItemId::HOOK), 0);
+    }
+
+    #[test]
+    fn test_craft_mana_crystal_and_magic_gear() {
+        let registry = RecipeRegistry::new();
+        let mut inv = Inventory::new();
+
+        // 1. Craft Mana Crystal (3 Fallen Stars by hand)
+        inv.add_item(Item::new(ItemId::FALLEN_STAR, 5), 999);
+        let crystal_recipe = registry
+            .available_recipes(&inv, &[])
+            .into_iter()
+            .find(|r| r.result.id == ItemId::MANA_CRYSTAL)
+            .expect("Mana Crystal recipe must be available by hand");
+        let ok = registry.craft(crystal_recipe, &mut inv, &[], 99);
+        assert!(ok);
+        assert_eq!(inv.count_item(ItemId::MANA_CRYSTAL), 1);
+        assert_eq!(inv.count_item(ItemId::FALLEN_STAR), 2); // 5 - 3 = 2
+
+        // 2. Craft Space Gun (20 Meteorite Bars + 10 Fallen Stars at Anvil)
+        let stations = vec![TileId::new(16)];
+        inv.add_item(Item::new(ItemId::new(117), 20), 999);
+        inv.add_item(Item::new(ItemId::FALLEN_STAR, 8), 999); // Total 10 stars now
+        let space_gun_recipe = registry
+            .available_recipes(&inv, &stations)
+            .into_iter()
+            .find(|r| r.result.id == ItemId::SPACE_GUN)
+            .expect("Space Gun recipe must be available at Anvil");
+        let ok_sg = registry.craft(space_gun_recipe, &mut inv, &stations, 1);
+        assert!(ok_sg);
+        assert_eq!(inv.count_item(ItemId::SPACE_GUN), 1);
+        assert_eq!(inv.count_item(ItemId::new(117)), 0);
+        assert_eq!(inv.count_item(ItemId::FALLEN_STAR), 0);
     }
 }

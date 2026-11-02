@@ -37,7 +37,7 @@ pub struct WorldRenderOptions<'a> {
     pub show_hud: bool,
     pub show_crafting: bool,
     pub open_chest: Option<&'a [terraria_items::prelude::Item]>,
-    pub active_npc_dialogue: Option<(&'a str, &'a str, bool, bool)>, // (npc_name, text, has_shop, has_heal)
+    pub active_npc_dialogue: Option<(&'a str, &'a str, bool, bool, bool)>, // (npc_name, text, has_shop, has_heal)
     pub shop_items: Option<&'a [terraria_items::prelude::ShopItem]>,
     pub housing_query: Option<(TilePos, &'a str, bool)>, // (tile, message, is_suitable)
     pub ambient_tint: [f32; 4],
@@ -599,8 +599,8 @@ impl WorldRenderer {
         }
 
         // Sub-pass I: Dialogue & Shop UI
-        if let Some((npc_name, text, has_shop, has_heal)) = options.active_npc_dialogue {
-            self.emit_dialogue_ui(camera, npc_name, text, has_shop, has_heal, white_rect);
+        if let Some((npc_name, text, has_shop, has_heal, has_curse)) = options.active_npc_dialogue {
+            self.emit_dialogue_ui(camera, npc_name, text, has_shop, has_heal, has_curse, white_rect);
             if let Some(shop_items) = options.shop_items {
                 self.emit_shop_ui(camera, shop_items, atlas_w, atlas_h, white_rect);
             }
@@ -843,8 +843,8 @@ impl WorldRenderer {
         }
 
         // Sub-pass I: Dialogue & Shop UI
-        if let Some((npc_name, text, has_shop, has_heal)) = options.active_npc_dialogue {
-            self.emit_dialogue_ui(camera, npc_name, text, has_shop, has_heal, white_rect);
+        if let Some((npc_name, text, has_shop, has_heal, has_curse)) = options.active_npc_dialogue {
+            self.emit_dialogue_ui(camera, npc_name, text, has_shop, has_heal, has_curse, white_rect);
             if let Some(shop_items) = options.shop_items {
                 self.emit_shop_ui(camera, shop_items, atlas_w, atlas_h, white_rect);
             }
@@ -1883,8 +1883,145 @@ impl WorldRenderer {
                     );
                 }
 
+                // Skeletron Head (35) and Dungeon Guardian (68): 80x102 px rotated skull
+                35 | 68 => {
+                    let uv = if let Some(r) = self.asset_manager.get_npc_atlas_rect(35) {
+                        r.sub_uv(0, 0, 80, 102, atlas_w, atlas_h)
+                    } else {
+                        white_uv
+                    };
+
+                    let tint = if hit_flash {
+                        [1.0, 0.45, 0.45, 1.0]
+                    } else {
+                        [light_factor[0], light_factor[1], light_factor[2], 1.0]
+                    };
+
+                    let center = Vec2::new(pos.x() + 40.0, pos.y() + 51.0);
+                    let half_w = 40.0;
+                    let half_h = 51.0;
+                    let angle = npc.rotation;
+                    let cos = angle.cos();
+                    let sin = angle.sin();
+                    let rotate_pt = |dx: f32, dy: f32| -> Vec2 {
+                        Vec2::new(
+                            center.x + (dx * cos - dy * sin),
+                            center.y + (dx * sin + dy * cos),
+                        )
+                    };
+                    let p0 = rotate_pt(-half_w, -half_h);
+                    let p1 = rotate_pt(half_w, -half_h);
+                    let p2 = rotate_pt(half_w, half_h);
+                    let p3 = rotate_pt(-half_w, half_h);
+
+                    self.emit_triangle(p0, p1, p2, [uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], tint);
+                    self.emit_triangle(p0, p2, p3, [uv[0], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]], tint);
+                }
+
+                // Skeletron Hand (36): 52x52 px rotated hand with arm bone links connecting to head
+                36 => {
+                    // Draw bone chain connecting Head to Hand
+                    if let Some(head) = entities.npcs.iter().find(|n| n.npc_type.0 == 35 && n.active) {
+                        let head_center = Vec2::new(head.body.position.x() + 40.0, head.body.position.y() + 50.0);
+                        let hand_center = Vec2::new(pos.x() + 26.0, pos.y() + 26.0);
+                        let arm_vec = hand_center - head_center;
+                        let arm_len = arm_vec.length();
+                        if arm_len > 15.0 {
+                            let arm_dir = arm_vec.normalize();
+                            let num_bones = 3;
+                            let step = arm_len / (num_bones as f32 + 1.0);
+                            let bone_uv = if let Some(br) = self.asset_manager.atlas.get("Arm_Bone") {
+                                br.sub_uv(0, 0, br.width, br.height, atlas_w, atlas_h)
+                            } else {
+                                white_uv
+                            };
+                            let bone_angle = arm_dir.y.atan2(arm_dir.x) + std::f32::consts::FRAC_PI_2;
+                            let b_cos = bone_angle.cos();
+                            let b_sin = bone_angle.sin();
+                            let b_rot = |center: Vec2, dx: f32, dy: f32| -> Vec2 {
+                                Vec2::new(
+                                    center.x + (dx * b_cos - dy * b_sin),
+                                    center.y + (dx * b_sin + dy * b_cos),
+                                )
+                            };
+                            for b in 1..=num_bones {
+                                let b_center = head_center + arm_dir * (b as f32 * step);
+                                let bp0 = b_rot(b_center, -6.0, -12.0);
+                                let bp1 = b_rot(b_center, 6.0, -12.0);
+                                let bp2 = b_rot(b_center, 6.0, 12.0);
+                                let bp3 = b_rot(b_center, -6.0, 12.0);
+                                self.emit_triangle(bp0, bp1, bp2, [bone_uv[0], bone_uv[1]], [bone_uv[2], bone_uv[1]], [bone_uv[2], bone_uv[3]], [light_factor[0], light_factor[1], light_factor[2], 1.0]);
+                                self.emit_triangle(bp0, bp2, bp3, [bone_uv[0], bone_uv[1]], [bone_uv[2], bone_uv[3]], [bone_uv[0], bone_uv[3]], [light_factor[0], light_factor[1], light_factor[2], 1.0]);
+                            }
+                        }
+                    }
+
+                    // Skeletron Hand quad
+                    let uv = if let Some(r) = self.asset_manager.get_npc_atlas_rect(36) {
+                        r.sub_uv(0, 0, 52, 52, atlas_w, atlas_h)
+                    } else {
+                        white_uv
+                    };
+
+                    let tint = if hit_flash {
+                        [1.0, 0.45, 0.45, 1.0]
+                    } else {
+                        [light_factor[0], light_factor[1], light_factor[2], 1.0]
+                    };
+
+                    let center = Vec2::new(pos.x() + 26.0, pos.y() + 26.0);
+                    let half_w = 26.0;
+                    let half_h = 26.0;
+                    let angle = npc.rotation;
+                    let cos = angle.cos();
+                    let sin = angle.sin();
+                    let rotate_pt = |dx: f32, dy: f32| -> Vec2 {
+                        Vec2::new(
+                            center.x + (dx * cos - dy * sin),
+                            center.y + (dx * sin + dy * cos),
+                        )
+                    };
+                    let p0 = rotate_pt(-half_w, -half_h);
+                    let p1 = rotate_pt(half_w, -half_h);
+                    let p2 = rotate_pt(half_w, half_h);
+                    let p3 = rotate_pt(-half_w, half_h);
+
+                    self.emit_triangle(p0, p1, p2, [uv[0], uv[1]], [uv[2], uv[1]], [uv[2], uv[3]], tint);
+                    self.emit_triangle(p0, p2, p3, [uv[0], uv[1]], [uv[2], uv[3]], [uv[0], uv[3]], tint);
+                }
+
+                // Dungeon Monsters: Angry Bones (31), Dark Caster (34), Cursed Skull (32)
+                31 | 32 | 34 => {
+                    let (draw_pos, size, frame_y, (w, h)) = match npc.npc_type.0 {
+                        31 => (Vec2::new(pos.x(), pos.y() - 4.0), Vec2::new(30.0, 44.0), (npc.animation_frame % 15) as i32 * 44, (30, 44)),
+                        34 => (Vec2::new(pos.x(), pos.y() - 8.0), Vec2::new(36.0, 48.0), (npc.animation_frame % 15) as i32 * 48, (36, 48)),
+                        32 => (Vec2::new(pos.x(), pos.y()), Vec2::new(26.0, 28.0), (npc.animation_frame % 4) as i32 * 28, (26, 28)),
+                        _ => (Vec2::new(pos.x(), pos.y()), Vec2::new(32.0, 32.0), 0, (32, 32)),
+                    };
+
+                    let (mut uv0, mut uv1) = if let Some(r) = self.asset_manager.get_npc_atlas_rect(npc.npc_type.0 as i16) {
+                        let sub = r.sub_uv(0, frame_y, w, h, atlas_w, atlas_h);
+                        ([sub[0], sub[1]], [sub[2], sub[3]])
+                    } else {
+                        ([white_uv[0], white_uv[1]], [white_uv[2], white_uv[3]])
+                    };
+
+                    if npc.direction == Direction::Left {
+                        std::mem::swap(&mut uv0[0], &mut uv1[0]);
+                    }
+
+                    let uv = [uv0[0], uv0[1], uv1[0], uv1[1]];
+                    let tint = if hit_flash {
+                        [1.0, 0.35, 0.35, 1.0]
+                    } else {
+                        [light_factor[0], light_factor[1], light_factor[2], 1.0]
+                    };
+
+                    self.emit_quad(draw_pos, size, uv, tint);
+                }
+
                 // Town NPCs: Guide (22), Merchant (17), Nurse (18), Demolitionist (19)
-                17 | 18 | 19 | 22 => {
+                17 | 18 | 19 | 22 | 37 | 38 => {
                     let draw_pos = Vec2::new(pos.x() - 11.0, pos.y() - 16.0);
                     let size = Vec2::new(40.0, 56.0);
                     let max_frames = match npc.npc_type.0 {
@@ -1892,6 +2029,8 @@ impl WorldRenderer {
                         17 => 25,
                         18 => 23,
                         19 => 25,
+                        37 => 23, // Old Man
+                        38 => 25, // Clothier
                         _ => 20,
                     };
                     let frame_y = (npc.animation_frame % max_frames) as i32 * 56;
@@ -2048,7 +2187,7 @@ impl WorldRenderer {
             }
 
             // In Terraria, arrow & hook sprites point upward/right, so add FRAC_PI_2 to align with velocity
-            let angle = if proj_id == 1 || proj_id == 13 || proj_id == 230 || proj_id == 235 || proj_id == 236 {
+            let angle = if proj_id == 1 || proj_id == 13 || proj_id == 20 || proj_id == 27 || proj_id == 122 || proj_id == 123 || proj_id == 124 || proj_id == 230 || proj_id == 235 || proj_id == 236 {
                 proj.rotation + std::f32::consts::FRAC_PI_2
             } else {
                 proj.rotation
@@ -2388,6 +2527,50 @@ impl WorldRenderer {
                 [0.2, 0.45, 0.95, 1.0],
             );
         }
+
+        // Authentic Vertical Mana Stars HUD along the right edge of the screen
+        let num_stars = (player.effective_max_mana() / 20).clamp(1, 10);
+        let star_size = 20.0;
+        let star_x = camera.viewport_size.x - 26.0;
+        let star_base_y = 56.0;
+        let mana_rect = self.asset_manager.atlas.get("Mana").copied();
+
+        for i in 0..num_stars {
+            let star_y = star_base_y + i as f32 * (star_size + 2.0);
+            let star_pos = Vec2::new(star_x, star_y);
+            let star_value = (i + 1) * 20;
+
+            let (star_uv, star_tint) = if player.mana >= star_value {
+                let uv = if let Some(mr) = mana_rect {
+                    mr.sub_uv(0, 0, mr.width, mr.height, atlas_w, atlas_h)
+                } else {
+                    white_uv
+                };
+                (uv, [0.3, 0.65, 1.0, 1.0])
+            } else if player.mana > i * 20 {
+                let uv = if let Some(mr) = mana_rect {
+                    mr.sub_uv(0, 0, mr.width, mr.height, atlas_w, atlas_h)
+                } else {
+                    white_uv
+                };
+                (uv, [0.2, 0.45, 0.8, 0.75])
+            } else {
+                let uv = if let Some(mr) = mana_rect {
+                    mr.sub_uv(0, 0, mr.width, mr.height, atlas_w, atlas_h)
+                } else {
+                    white_uv
+                };
+                (uv, [0.15, 0.20, 0.35, 0.40])
+            };
+
+            self.emit_screen_quad(
+                camera,
+                star_pos,
+                Vec2::new(star_size, star_size),
+                star_uv,
+                star_tint,
+            );
+        }
     }
 
     /// Emits the authentic crafting menu overlay.
@@ -2570,8 +2753,12 @@ impl WorldRenderer {
         let icon_size = Vec2::new(32.0, 32.0);
         let icon_pos = Vec2::new(bar_x - 36.0, bar_y - 4.0);
         let icon_uv = if let Some(r) = self.asset_manager.get_npc_atlas_rect(boss.npc_type.0 as i16) {
-            let f_y = if boss.hp <= boss.max_hp / 2 { 3 * 166 } else { 0 };
-            r.sub_uv(0, f_y, 110, 166, atlas_w, atlas_h)
+            if boss.npc_type.0 == 35 {
+                r.sub_uv(0, 0, 80, 102, atlas_w, atlas_h)
+            } else {
+                let f_y = if boss.hp <= boss.max_hp / 2 { 3 * 166 } else { 0 };
+                r.sub_uv(0, f_y, 110, 166, atlas_w, atlas_h)
+            }
         } else {
             white_uv
         };
@@ -2734,6 +2921,7 @@ impl WorldRenderer {
     }
 
     /// Emits the authentic NPC dialogue window with header banner, dialogue box, and interactive action buttons.
+    #[allow(clippy::too_many_arguments)]
     pub fn emit_dialogue_ui(
         &mut self,
         camera: &Camera2D,
@@ -2741,6 +2929,7 @@ impl WorldRenderer {
         _text: &str,
         has_shop: bool,
         has_heal: bool,
+        has_curse: bool,
         white_rect: AtlasRect,
     ) {
         let white_uv = white_rect.sub_uv(0, 0, 16, 16, self.asset_manager.atlas.width as f32, self.asset_manager.atlas.height as f32);
@@ -2790,6 +2979,16 @@ impl WorldRenderer {
             self.emit_screen_quad(camera, Vec2::new(btn_x, btn_y + bsize.y - 1.2), Vec2::new(bsize.x, 1.2), white_uv, [0.9, 0.35, 0.4, 0.9]);
             self.emit_screen_quad(camera, Vec2::new(btn_x, btn_y), Vec2::new(1.2, bsize.y), white_uv, [0.9, 0.35, 0.4, 0.9]);
             self.emit_screen_quad(camera, Vec2::new(btn_x + bsize.x - 1.2, btn_y), Vec2::new(1.2, bsize.y), white_uv, [0.9, 0.35, 0.4, 0.9]);
+            btn_x += 75.0;
+        }
+
+        if has_curse {
+            let bsize = Vec2::new(65.0, btn_h);
+            self.emit_screen_quad(camera, Vec2::new(btn_x, btn_y), bsize, white_uv, [0.45, 0.12, 0.35, 0.95]);
+            self.emit_screen_quad(camera, Vec2::new(btn_x, btn_y), Vec2::new(bsize.x, 1.2), white_uv, [0.9, 0.3, 0.8, 0.9]);
+            self.emit_screen_quad(camera, Vec2::new(btn_x, btn_y + bsize.y - 1.2), Vec2::new(bsize.x, 1.2), white_uv, [0.9, 0.3, 0.8, 0.9]);
+            self.emit_screen_quad(camera, Vec2::new(btn_x, btn_y), Vec2::new(1.2, bsize.y), white_uv, [0.9, 0.3, 0.8, 0.9]);
+            self.emit_screen_quad(camera, Vec2::new(btn_x + bsize.x - 1.2, btn_y), Vec2::new(1.2, bsize.y), white_uv, [0.9, 0.3, 0.8, 0.9]);
             btn_x += 75.0;
         }
 

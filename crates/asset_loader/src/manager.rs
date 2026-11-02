@@ -80,6 +80,10 @@ impl AssetManager {
             (167, "Tiles_167"), // Cobweb / Ambient
             (185, "Tiles_185"), // Ambient Rocks
             (187, "Tiles_187"), // Foliage & Stalagmites
+            (41, "Tiles_41"),   // Blue Dungeon Brick
+            (43, "Tiles_43"),   // Green Dungeon Brick
+            (44, "Tiles_44"),   // Pink Dungeon Brick
+            (48, "Tiles_48"),   // Spikes
         ];
 
         for (tile_id, name) in essential_tiles {
@@ -106,6 +110,9 @@ impl AssetManager {
             (66, "Wall_66"),
             (67, "Wall_67"),
             (68, "Wall_68"),
+            (7, "Wall_7"),   // Blue Dungeon Wall
+            (8, "Wall_8"),   // Green Dungeon Wall
+            (9, "Wall_9"),   // Pink Dungeon Wall
         ];
 
         for (wall_id, name) in essential_walls {
@@ -147,6 +154,14 @@ impl AssetManager {
             (17, "NPC_17"), // Merchant
             (18, "NPC_18"), // Nurse
             (19, "NPC_19"), // Demolitionist
+            (35, "NPC_35"), // Skeletron Head
+            (36, "NPC_36"), // Skeletron Hand
+            (37, "NPC_37"), // Old Man
+            (38, "NPC_38"), // Clothier
+            (68, "NPC_68"), // Dungeon Guardian
+            (31, "NPC_31"), // Angry Bones
+            (34, "NPC_34"), // Dark Caster
+            (32, "NPC_32"), // Cursed Skull
         ];
         for (npc_id, name) in essential_npcs {
             if let Ok(tex) = self.load_xnb_texture(name) {
@@ -216,6 +231,25 @@ impl AssetManager {
             (167, "Item_167"),   // Dynamite
             (168, "Item_168"),   // Grenade
             (29, "Item_29"),     // Life Crystal
+            (75, "Item_75"),     // Fallen Star
+            (111, "Item_111"),   // Mana Crystal
+            (220, "Item_220"),   // Mana Potion
+            (127, "Item_127"),   // Space Gun
+            (165, "Item_165"),   // Water Bolt
+            (64, "Item_64"),     // Vilethorn
+            (113, "Item_113"),   // Magic Missile
+            (743, "Item_743"),   // Ruby Staff
+            (744, "Item_744"),   // Diamond Staff
+            (742, "Item_742"),   // Emerald Staff
+            (123, "Item_123"),   // Meteor Helmet
+            (124, "Item_124"),   // Meteor Suit
+            (125, "Item_125"),   // Meteor Leggings
+            (102, "Item_102"),   // Shadow Helmet
+            (101, "Item_101"),   // Shadow Scalemail
+            (100, "Item_100"),   // Shadow Greaves
+            (151, "Item_151"),   // Necro Helmet
+            (152, "Item_152"),   // Necro Breastplate
+            (153, "Item_153"),   // Necro Greaves
         ];
         for (item_id, name) in essential_items {
             if let Ok(tex) = self.load_xnb_texture(name) {
@@ -230,6 +264,14 @@ impl AssetManager {
             (1, "Projectile_1"),   // Wooden Arrow
             (3, "Projectile_3"),   // Shuriken
             (13, "Projectile_13"), // Grappling Hook
+            (20, "Projectile_20"),   // Laser (Space Gun)
+            (27, "Projectile_27"),   // Water Bolt
+            (7, "Projectile_7"),     // Vilethorn Base
+            (8, "Projectile_8"),     // Vilethorn Tip
+            (16, "Projectile_16"),   // Magic Missile
+            (123, "Projectile_123"), // Ruby Bolt
+            (124, "Projectile_124"), // Diamond Bolt
+            (122, "Projectile_122"), // Emerald Bolt
         ];
         for (proj_id, name) in essential_projectiles {
             if let Ok(tex) = self.load_xnb_texture(name) {
@@ -242,6 +284,16 @@ impl AssetManager {
         // Dedicated Chain sprite for grappling hook links
         if let Ok(tex) = self.load_xnb_texture("Chain") {
             let _ = self.atlas.insert("Chain", &tex);
+        }
+
+        // Mana Star UI sprite
+        if let Ok(tex) = self.load_xnb_texture("Mana") {
+            let _ = self.atlas.insert("Mana", &tex);
+        }
+
+        // Skeletron arm bone sprite
+        if let Ok(tex) = self.load_xnb_texture("Arm_Bone") {
+            let _ = self.atlas.insert("Arm_Bone", &tex);
         }
 
         Ok(())
@@ -433,6 +485,26 @@ mod tests {
         assert!(
             manager.get_item_atlas_rect(3507).is_some(),
             "Copper Sword (Item 3507) missing from atlas"
+        );
+        assert!(
+            manager.get_item_atlas_rect(127).is_some(),
+            "Space Gun (Item 127) missing from atlas"
+        );
+        assert!(
+            manager.get_item_atlas_rect(165).is_some(),
+            "Water Bolt (Item 165) missing from atlas"
+        );
+        assert!(
+            manager.get_npc_atlas_rect(35).is_some(),
+            "Skeletron Head (NPC 35) missing from atlas"
+        );
+        assert!(
+            manager.get_tile_atlas_rect(41).is_some(),
+            "Blue Dungeon Brick (Tile 41) missing from atlas"
+        );
+        assert!(
+            manager.atlas.get("Mana").is_some(),
+            "Mana Star UI texture missing from atlas"
         );
 
         let dirt_rect = dirt.unwrap();

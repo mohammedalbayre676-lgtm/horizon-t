@@ -21,6 +21,40 @@ pub struct ItemDefinition {
     pub consumable: bool,
     pub rare: i32,
     pub value: i32,
+    #[serde(default)]
+    pub mana: i32,
+    #[serde(default)]
+    pub shoot: Option<i32>,
+    #[serde(default)]
+    pub shoot_speed: f32,
+    #[serde(default)]
+    pub magic: bool,
+}
+
+impl Default for ItemDefinition {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            max_stack: 999,
+            damage: 0,
+            knockback: 0.0,
+            use_time: 15,
+            use_animation: 15,
+            auto_reuse: false,
+            pickaxe_power: 0,
+            axe_power: 0,
+            hammer_power: 0,
+            creates_tile: None,
+            creates_wall: None,
+            consumable: false,
+            rare: 0,
+            value: 0,
+            mana: 0,
+            shoot: None,
+            shoot_speed: 0.0,
+            magic: false,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -64,6 +98,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 50,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -85,6 +123,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 0,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -106,6 +148,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 0,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -127,6 +173,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 0,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -148,6 +198,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 6,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -169,6 +223,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 40,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -190,6 +248,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 90,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -211,6 +273,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 30,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -232,6 +298,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 0,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -253,6 +323,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 40,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -274,6 +348,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 1,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -296,6 +374,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 1,
                 value: 0,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -317,6 +399,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 1,
                 value: 10000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -338,6 +424,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 1,
                 value: 10000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -359,6 +449,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 1,
                 value: 10000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -380,6 +474,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 50,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -401,6 +499,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 10000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -422,6 +524,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 1,
                 value: 400,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -443,6 +549,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 1,
                 value: 8,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -464,6 +574,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 60,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -486,6 +600,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 450,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -507,6 +625,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 600,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -528,6 +650,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 350,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -550,6 +676,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 900,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -571,6 +701,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 1200,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -592,6 +726,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 700,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -614,6 +752,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 800,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -635,6 +777,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 2000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -656,6 +802,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 5000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -678,6 +828,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 1,
                 value: 2000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -699,6 +853,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 20,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -720,6 +878,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 1,
                 value: 1000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -741,6 +903,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 10,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -762,6 +928,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 1,
                 value: 2500,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -783,6 +953,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 1,
                 value: 2000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -804,6 +978,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 3,
                 value: 10000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -825,6 +1003,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 4,
                 value: 20000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -846,6 +1028,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 1,
                 value: 80000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -867,6 +1053,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 5000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -888,6 +1078,10 @@ impl ItemRegistry {
                 consumable: false,
                 rare: 0,
                 value: 2500,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -909,6 +1103,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 300,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -930,6 +1128,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 1,
                 value: 2000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -951,6 +1153,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 75,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -972,6 +1178,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 100,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -993,6 +1203,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 40,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -1014,6 +1228,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 30,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -1035,6 +1253,10 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 0,
                 value: 60,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
 
@@ -1056,6 +1278,412 @@ impl ItemRegistry {
                 consumable: true,
                 rare: 2,
                 value: 15000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
+            },
+        );
+
+        // Milestone 9: Magic Weapons, Fallen Stars, Mana Crystals & Potions
+        self.register(
+            ItemId::FALLEN_STAR, // 75
+            ItemDefinition {
+                name: "Fallen Star".to_string(),
+                max_stack: 999,
+                damage: 0,
+                knockback: 0.0,
+                use_time: 15,
+                use_animation: 15,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 1,
+                value: 500,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
+            },
+        );
+
+        self.register(
+            ItemId::MANA_CRYSTAL, // 111
+            ItemDefinition {
+                name: "Mana Crystal".to_string(),
+                max_stack: 99,
+                damage: 0,
+                knockback: 0.0,
+                use_time: 30,
+                use_animation: 30,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: true,
+                rare: 1,
+                value: 2500,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
+            },
+        );
+
+        self.register(
+            ItemId::MANA_POTION, // 220
+            ItemDefinition {
+                name: "Mana Potion".to_string(),
+                max_stack: 99,
+                damage: 0,
+                knockback: 0.0,
+                use_time: 17,
+                use_animation: 17,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: true,
+                rare: 1,
+                value: 250,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
+            },
+        );
+
+        self.register(
+            ItemId::SPACE_GUN, // 127
+            ItemDefinition {
+                name: "Space Gun".to_string(),
+                max_stack: 1,
+                damage: 17,
+                knockback: 0.75,
+                use_time: 17,
+                use_animation: 17,
+                auto_reuse: true,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 1,
+                value: 20000,
+                mana: 6,
+                shoot: Some(20), // Green Laser
+                shoot_speed: 10.0,
+                magic: true,
+            },
+        );
+
+        self.register(
+            ItemId::WATER_BOLT, // 165
+            ItemDefinition {
+                name: "Water Bolt".to_string(),
+                max_stack: 1,
+                damage: 19,
+                knockback: 5.0,
+                use_time: 17,
+                use_animation: 17,
+                auto_reuse: true,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 2,
+                value: 10000,
+                mana: 10,
+                shoot: Some(27), // Water Bolt
+                shoot_speed: 4.5,
+                magic: true,
+            },
+        );
+
+        self.register(
+            ItemId::VILETHORN, // 64
+            ItemDefinition {
+                name: "Vilethorn".to_string(),
+                max_stack: 1,
+                damage: 10,
+                knockback: 1.0,
+                use_time: 28,
+                use_animation: 28,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 1,
+                value: 10000,
+                mana: 10,
+                shoot: Some(7), // Vilethorn tip/shaft
+                shoot_speed: 32.0,
+                magic: true,
+            },
+        );
+
+        self.register(
+            ItemId::MAGIC_MISSILE, // 113
+            ItemDefinition {
+                name: "Magic Missile".to_string(),
+                max_stack: 1,
+                damage: 35,
+                knockback: 5.0,
+                use_time: 18,
+                use_animation: 18,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 2,
+                value: 25000,
+                mana: 14,
+                shoot: Some(16), // Controllable Magic Missile
+                shoot_speed: 6.0,
+                magic: true,
+            },
+        );
+
+        self.register(
+            ItemId::EMERALD_STAFF, // 742
+            ItemDefinition {
+                name: "Emerald Staff".to_string(),
+                max_stack: 1,
+                damage: 19,
+                knockback: 4.5,
+                use_time: 30,
+                use_animation: 30,
+                auto_reuse: true,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 1,
+                value: 4000,
+                mana: 6,
+                shoot: Some(123),
+                shoot_speed: 8.0,
+                magic: true,
+            },
+        );
+
+        self.register(
+            ItemId::RUBY_STAFF, // 743
+            ItemDefinition {
+                name: "Ruby Staff".to_string(),
+                max_stack: 1,
+                damage: 21,
+                knockback: 4.75,
+                use_time: 28,
+                use_animation: 28,
+                auto_reuse: true,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 1,
+                value: 5000,
+                mana: 7,
+                shoot: Some(124),
+                shoot_speed: 8.5,
+                magic: true,
+            },
+        );
+
+        self.register(
+            ItemId::DIAMOND_STAFF, // 744
+            ItemDefinition {
+                name: "Diamond Staff".to_string(),
+                max_stack: 1,
+                damage: 23,
+                knockback: 5.5,
+                use_time: 26,
+                use_animation: 26,
+                auto_reuse: true,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 1,
+                value: 6000,
+                mana: 8,
+                shoot: Some(125),
+                shoot_speed: 9.5,
+                magic: true,
+            },
+        );
+
+        // Milestone 9: Advanced Armor Pieces
+        self.register(
+            ItemId::METEOR_HELMET, // 123
+            ItemDefinition {
+                name: "Meteor Helmet".to_string(),
+                max_stack: 1,
+                damage: 0,
+                knockback: 0.0,
+                use_time: 15,
+                use_animation: 15,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 1,
+                value: 15000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
+            },
+        );
+
+        self.register(
+            ItemId::METEOR_SUIT, // 124
+            ItemDefinition {
+                name: "Meteor Suit".to_string(),
+                max_stack: 1,
+                damage: 0,
+                knockback: 0.0,
+                use_time: 15,
+                use_animation: 15,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 1,
+                value: 15000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
+            },
+        );
+
+        self.register(
+            ItemId::METEOR_LEGGINGS, // 125
+            ItemDefinition {
+                name: "Meteor Leggings".to_string(),
+                max_stack: 1,
+                damage: 0,
+                knockback: 0.0,
+                use_time: 15,
+                use_animation: 15,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 1,
+                value: 15000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
+            },
+        );
+
+        self.register(
+            ItemId::JUNGLE_HAT, // 228
+            ItemDefinition {
+                name: "Jungle Hat".to_string(),
+                max_stack: 1,
+                damage: 0,
+                knockback: 0.0,
+                use_time: 15,
+                use_animation: 15,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 3,
+                value: 45000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
+            },
+        );
+
+        self.register(
+            ItemId::JUNGLE_SHIRT, // 229
+            ItemDefinition {
+                name: "Jungle Shirt".to_string(),
+                max_stack: 1,
+                damage: 0,
+                knockback: 0.0,
+                use_time: 15,
+                use_animation: 15,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 3,
+                value: 30000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
+            },
+        );
+
+        self.register(
+            ItemId::JUNGLE_PANTS, // 230
+            ItemDefinition {
+                name: "Jungle Pants".to_string(),
+                max_stack: 1,
+                damage: 0,
+                knockback: 0.0,
+                use_time: 15,
+                use_animation: 15,
+                auto_reuse: false,
+                pickaxe_power: 0,
+                axe_power: 0,
+                hammer_power: 0,
+                creates_tile: None,
+                creates_wall: None,
+                consumable: false,
+                rare: 3,
+                value: 30000,
+                mana: 0,
+                shoot: None,
+                shoot_speed: 0.0,
+                magic: false,
             },
         );
     }

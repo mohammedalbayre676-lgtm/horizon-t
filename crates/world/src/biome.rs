@@ -14,6 +14,7 @@ pub enum BiomeType {
     Corruption,
     Crimson,
     Underworld,
+    Dungeon,
 }
 
 impl BiomeType {
@@ -26,6 +27,7 @@ impl BiomeType {
             Self::Corruption => "Corruption",
             Self::Crimson => "Crimson",
             Self::Underworld => "The Underworld",
+            Self::Dungeon => "Dungeon",
         }
     }
 
@@ -39,6 +41,7 @@ impl BiomeType {
             Self::Corruption => [0.85, 0.70, 0.95, 1.0],
             Self::Crimson => [1.05, 0.70, 0.70, 1.0],
             Self::Underworld => [1.10, 0.55, 0.35, 1.0],
+            Self::Dungeon => [0.75, 0.78, 0.95, 1.0],
         }
     }
 }
@@ -62,6 +65,7 @@ pub fn detect_biome(
     let mut jungle_count = 0;
     let mut corrupt_count = 0;
     let mut crimson_count = 0;
+    let mut dungeon_count = 0;
 
     let min_x = (center.x - 45).max(0);
     let max_x = (center.x + 45).min(world.width_tiles as i32 - 1);
@@ -93,10 +97,17 @@ pub fn detect_biome(
                     23 | 25 => corrupt_count += 1,
                     // Crimson Grass (199), Crimstone (203)
                     199 | 203 => crimson_count += 1,
+                    // Dungeon Bricks: Blue (41), Green (43), Pink (44)
+                    41 | 43 | 44 => dungeon_count += 1,
                     _ => {}
                 }
             }
         }
+    }
+
+    // Dungeon takes priority when surrounded by >= 250 dungeon bricks
+    if dungeon_count >= 250 {
+        return BiomeType::Dungeon;
     }
 
     // Evil biomes take high priority
@@ -147,6 +158,11 @@ pub fn get_biome_spawn_pool(
                 (NpcId::CRIMERA, 45),
                 (NpcId::SKELETON, 30),
                 (NpcId::GIANT_WORM_HEAD, 15),
+            ],
+            BiomeType::Dungeon => vec![
+                (NpcId(31), 45), // Angry Bones
+                (NpcId(34), 30), // Dark Caster
+                (NpcId(32), 25), // Cursed Skull
             ],
             _ => vec![
                 (NpcId::SKELETON, 40),
@@ -250,6 +266,22 @@ mod tests {
         }
         let biome = detect_biome(&world, TilePos::new(50, 50), 40.0, 70.0);
         assert_eq!(biome, BiomeType::Corruption);
+    }
+
+    #[test]
+    fn test_biome_detection_dungeon() {
+        let world = WorldMap::new(100, 100);
+        for y in 30..70 {
+            for x in 30..70 {
+                let mut tile = Tile::EMPTY;
+                tile.set_active(true);
+                tile.set_type(TileId(41)); // Blue Dungeon Brick
+                world.set_tile(TilePos::new(x, y), tile);
+            }
+        }
+        let biome = detect_biome(&world, TilePos::new(50, 50), 40.0, 70.0);
+        assert_eq!(biome, BiomeType::Dungeon);
+        assert_eq!(biome.name(), "Dungeon");
     }
 
     #[test]

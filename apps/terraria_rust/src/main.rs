@@ -332,6 +332,40 @@ impl EngineState {
                 tracing::info!("Demolitionist arrived and claimed room at {:?}", home);
             }
         }
+
+        // 5. Clothier (NPC 38): Requires downed_boss_3 (Skeletron defeated) and an empty house
+        let has_clothier = self
+            .entities
+            .npcs
+            .iter()
+            .any(|n| n.npc_type.0 == 38 && n.active && n.hp > 0);
+        if !has_clothier && self.world_header.downed_boss_3 {
+            let mut free_home = None;
+            for r in &self.housing.rooms {
+                if !self
+                    .housing
+                    .assignments
+                    .iter()
+                    .any(|a| a.home_tile == r.home_tile)
+                {
+                    free_home = Some(r.home_tile);
+                    break;
+                }
+            }
+            if let Some(home) = free_home {
+                let spawn_world = home.to_world_top_left();
+                let c_id = self.entities.spawn_clothier(spawn_world);
+                if let Some(cl) = self.entities.npcs.iter_mut().find(|n| n.id == c_id) {
+                    cl.home_tile = Some(home);
+                    cl.homeless = false;
+                }
+                self.housing.assignments.push(RoomAssignment {
+                    npc_type: NpcId(38),
+                    home_tile: home,
+                });
+                tracing::info!("Clothier arrived and claimed room at {:?}", home);
+            }
+        }
     }
 
     /// Safely saves progress to `save_world_path` without touching the original world.
@@ -449,6 +483,14 @@ impl EngineState {
         // Record player position for render interpolation
         self.player_interp.push_tick(self.player.body.position);
 
+        // Equipment Stat Modifiers (Armor set bonuses)
+        let equip_mods = self.player.inventory.get_equipment_stat_modifiers();
+        self.player.max_mana_bonus = equip_mods.max_mana_bonus;
+
+        // Player Mana Regeneration Tick
+        let is_stationary = self.player.body.velocity.length() < 0.1;
+        self.player.update_mana_regen(!is_stationary);
+
         // Advance weapon/tool swing animation ticks
         if self.player.item_animation_ticks > 0 {
             self.player.item_animation_ticks -= 1;
@@ -477,6 +519,17 @@ impl EngineState {
             (target_ty as f32 + 0.5) * TILE_SIZE,
         );
         let in_reach = (tile_center - player_center).length() <= 88.0; // 5.5 tiles interaction range
+
+        // Steer active Magic Missiles toward cursor while left-click is held
+        for proj in &mut self.entities.projectiles {
+            if proj.proj_type == terraria_core::prelude::ProjectileId::MAGIC_MISSILE_PROJ && proj.owner_id == EntityId(0) && proj.active {
+                if input_state.mouse_left {
+                    proj.target_cursor = Some(cursor_world.0);
+                } else {
+                    proj.target_cursor = None;
+                }
+            }
+        }
 
         // Quick Grapple input (KeyE)
         if input_state.quick_grapple_requested {
@@ -591,6 +644,97 @@ impl EngineState {
                     input_state.mine_cooldown = 15;
                     self.audio.play(SoundId::ItemSwing);
                     tracing::info!("Threw Shuriken towards {:?}", aim_dir);
+                }
+            } else if active_item_id.0 == 127 {
+                // Space Gun (Item 127): 0 mana if full Meteor Armor equipped, else 6 mana
+                let mana_cost = if self.player.inventory.space_gun_free_mana() { 0 } else { 6 };
+                if self.player.consume_mana(mana_cost) {
+                    let to_cursor = cursor_world.0 - player_center;
+                    let aim_dir = if to_cursor.length() > 0.01 { to_cursor.normalize() } else { Vec2::new(1.0, 0.0) };
+                    self.player.direction = if aim_dir.x >= 0.0 { terraria_core::prelude::Direction::Right } else { terraria_core::prelude::Direction::Left };
+                    let laser_vel = aim_dir * 10.0;
+                    let dmg = (17.0 * self.player.magic_damage_multiplier()) as i32;
+                    self.entities.spawn_laser(EntityId(0), WorldPos::new(player_center.x, player_center.y), laser_vel, dmg, 0.5);
+                    self.player.item_animation_ticks = 17;
+                    input_state.mine_cooldown = 17;
+                    self.audio.play(SoundId::SpaceGunShoot);
+                    tracing::info!("Fired Space Gun Laser towards {:?} (Cost: {} mana, Dmg: {})", aim_dir, mana_cost, dmg);
+                } else {
+                    input_state.mine_cooldown = 12;
+                    tracing::info!("Out of mana for Space Gun!");
+                }
+            } else if active_item_id.0 == 165 {
+                // Water Bolt (Item 165): 10 mana, bounces 5 times, pierces up to 10 enemies
+                if self.player.consume_mana(10) {
+                    let to_cursor = cursor_world.0 - player_center;
+                    let aim_dir = if to_cursor.length() > 0.01 { to_cursor.normalize() } else { Vec2::new(1.0, 0.0) };
+                    self.player.direction = if aim_dir.x >= 0.0 { terraria_core::prelude::Direction::Right } else { terraria_core::prelude::Direction::Left };
+                    let bolt_vel = aim_dir * 4.5;
+                    let dmg = (19.0 * self.player.magic_damage_multiplier()) as i32;
+                    self.entities.spawn_water_bolt(EntityId(0), WorldPos::new(player_center.x, player_center.y), bolt_vel, dmg, 5.0);
+                    self.player.item_animation_ticks = 17;
+                    input_state.mine_cooldown = 17;
+                    self.audio.play(SoundId::WaterBoltShoot);
+                    tracing::info!("Fired Water Bolt towards {:?} (Dmg: {})", aim_dir, dmg);
+                } else {
+                    input_state.mine_cooldown = 12;
+                    tracing::info!("Out of mana for Water Bolt!");
+                }
+            } else if active_item_id.0 == 64 {
+                // Vilethorn (Item 64): 10 mana, passes through solid tiles
+                if self.player.consume_mana(10) {
+                    let to_cursor = cursor_world.0 - player_center;
+                    let aim_dir = if to_cursor.length() > 0.01 { to_cursor.normalize() } else { Vec2::new(1.0, 0.0) };
+                    self.player.direction = if aim_dir.x >= 0.0 { terraria_core::prelude::Direction::Right } else { terraria_core::prelude::Direction::Left };
+                    let thorn_vel = aim_dir * 8.0;
+                    let dmg = (10.0 * self.player.magic_damage_multiplier()) as i32;
+                    self.entities.spawn_vilethorn(EntityId(0), WorldPos::new(player_center.x, player_center.y), thorn_vel, dmg, 1.0);
+                    self.player.item_animation_ticks = 28;
+                    input_state.mine_cooldown = 28;
+                    self.audio.play(SoundId::MagicShoot);
+                    tracing::info!("Cast Vilethorn towards {:?} (Dmg: {})", aim_dir, dmg);
+                } else {
+                    input_state.mine_cooldown = 12;
+                    tracing::info!("Out of mana for Vilethorn!");
+                }
+            } else if active_item_id.0 == 113 {
+                // Magic Missile (Item 113): 12 mana, steerable toward cursor while mouse is held
+                if self.player.consume_mana(12) {
+                    let to_cursor = cursor_world.0 - player_center;
+                    let aim_dir = if to_cursor.length() > 0.01 { to_cursor.normalize() } else { Vec2::new(1.0, 0.0) };
+                    self.player.direction = if aim_dir.x >= 0.0 { terraria_core::prelude::Direction::Right } else { terraria_core::prelude::Direction::Left };
+                    let missile_vel = aim_dir * 6.0;
+                    let dmg = (27.0 * self.player.magic_damage_multiplier()) as i32;
+                    self.entities.spawn_magic_missile(EntityId(0), WorldPos::new(player_center.x, player_center.y), missile_vel, dmg, 5.0, Some(cursor_world.0));
+                    self.player.item_animation_ticks = 18;
+                    input_state.mine_cooldown = 18;
+                    self.audio.play(SoundId::MagicShoot);
+                    tracing::info!("Launched Magic Missile towards {:?} (Dmg: {})", aim_dir, dmg);
+                } else {
+                    input_state.mine_cooldown = 12;
+                    tracing::info!("Out of mana for Magic Missile!");
+                }
+            } else if active_item_id.0 == 743 || active_item_id.0 == 744 || active_item_id.0 == 742 {
+                // Gem Staves: Ruby (743), Diamond (744), Emerald (742)
+                let (cost, dmg, speed, proj_id, pierce) = match active_item_id.0 {
+                    743 => (7, 21, 8.5, terraria_core::prelude::ProjectileId::RUBY_BOLT, 0),
+                    744 => (8, 23, 9.5, terraria_core::prelude::ProjectileId::DIAMOND_BOLT, 1),
+                    _ => (6, 19, 8.0, terraria_core::prelude::ProjectileId::EMERALD_BOLT, 0),
+                };
+                if self.player.consume_mana(cost) {
+                    let to_cursor = cursor_world.0 - player_center;
+                    let aim_dir = if to_cursor.length() > 0.01 { to_cursor.normalize() } else { Vec2::new(1.0, 0.0) };
+                    self.player.direction = if aim_dir.x >= 0.0 { terraria_core::prelude::Direction::Right } else { terraria_core::prelude::Direction::Left };
+                    let bolt_vel = aim_dir * speed;
+                    let effective_dmg = (dmg as f32 * self.player.magic_damage_multiplier()) as i32;
+                    self.entities.spawn_gem_bolt(EntityId(0), WorldPos::new(player_center.x, player_center.y), bolt_vel, effective_dmg, 3.5, proj_id, pierce);
+                    self.player.item_animation_ticks = 20;
+                    input_state.mine_cooldown = 20;
+                    self.audio.play(SoundId::MagicShoot);
+                    tracing::info!("Cast Gem Staff bolt towards {:?} (Dmg: {})", aim_dir, effective_dmg);
+                } else {
+                    input_state.mine_cooldown = 12;
+                    tracing::info!("Out of mana for Gem Staff!");
                 }
             } else if in_reach {
                 let (pick_power, axe_power) = match active_item_id.0 {
@@ -870,6 +1014,32 @@ impl EngineState {
                 } else {
                     tracing::info!("The Eye of Cthulhu can only be summoned at night.");
                 }
+            } else if active_item.id.0 == 111 {
+                // Mana Crystal (Item 111): Permanently +20 Max Mana up to 200
+                if self.player.use_mana_crystal() {
+                    self.player.inventory.consume_item(ItemId::new(111), 1);
+                    self.audio.play(SoundId::ManaRestore);
+                    input_state.place_cooldown = 15;
+                    tracing::info!("Used Mana Crystal! Max Mana is now {}", self.player.max_mana);
+                }
+            } else if active_item.id.0 == 110 || active_item.id.0 == 220 {
+                // Mana Potions (110: Lesser 50, 220: Regular 100)
+                let mana_restore = if active_item.id.0 == 110 { 50 } else { 100 };
+                if self.player.mana < self.player.effective_max_mana() {
+                    self.player.use_mana_potion(mana_restore);
+                    self.player.inventory.consume_item(active_item.id, 1);
+                    self.audio.play(SoundId::ManaRestore);
+                    input_state.place_cooldown = 15;
+                    tracing::info!("Drank Mana Potion! Restored {} mana (Current: {}/{})", mana_restore, self.player.mana, self.player.effective_max_mana());
+                }
+            } else if active_item.id.0 == 29 {
+                // Life Crystal (Item 29): Permanently +20 Max HP up to 400
+                if self.player.use_life_crystal() {
+                    self.player.inventory.consume_item(ItemId::new(29), 1);
+                    self.audio.play(SoundId::ManaRestore);
+                    input_state.place_cooldown = 15;
+                    tracing::info!("Used Life Crystal! Max HP is now {}", self.player.max_hp);
+                }
             } else if in_reach {
                 // 2. Check if clicking on an existing Chest (Tile 21)
                 let is_chest_tile = self.world.get_tile(target_pos).is_some_and(|t| t.is_active() && t.tile_id == 21);
@@ -1129,7 +1299,13 @@ impl EngineState {
                 DialogueAction::Heal => {
                     if let Some(id) = self.active_dialogue_npc {
                         if let Some(_npc) = self.entities.npcs.iter().find(|n| n.id == id && n.npc_type.0 == 18) {
-                            match terraria_items::prelude::nurse_heal_player(&mut self.player.inventory, &mut self.player.hp, self.player.max_hp) {
+                            let pricing = terraria_items::prelude::NursePricingParams {
+                                downed_eye_of_cthulhu: self.world_header.downed_boss_1,
+                                downed_skeletron: self.world_header.downed_boss_3,
+                                expert_or_master: self.world_header.game_mode > 0,
+                                ..Default::default()
+                            };
+                            match terraria_items::prelude::nurse_heal_player(&mut self.player.inventory, &mut self.player.hp, self.player.max_hp, &pricing) {
                                 Ok(cost) => {
                                     self.audio.play(SoundId::Coins);
                                     tracing::info!("Nurse healed player for {} copper", cost);
@@ -1143,6 +1319,20 @@ impl EngineState {
                 }
                 DialogueAction::NextTip => {
                     self.current_guide_tip_idx = (self.current_guide_tip_idx + 1) % guide_dialogue_pool().len();
+                }
+                DialogueAction::Curse => {
+                    if let Some(id) = self.active_dialogue_npc {
+                        if let Some(npc) = self.entities.npcs.iter_mut().find(|n| n.id == id && n.npc_type.0 == 37) {
+                            if !self.is_daytime {
+                                let old_man_pos = npc.body.position;
+                                npc.active = false;
+                                self.active_dialogue_npc = None;
+                                self.entities.spawn_skeletron(old_man_pos);
+                                self.audio.play(SoundId::Roar);
+                                tracing::info!("Old Man's curse unleashed! Skeletron awoken at {:?}", old_man_pos);
+                            }
+                        }
+                    }
                 }
                 DialogueAction::Close => {
                     self.active_dialogue_npc = None;
@@ -1171,6 +1361,28 @@ impl EngineState {
             }
         }
 
+        // Skeletron Defeat Check: Unlocks Dungeon & Clothier
+        for npc in &self.entities.npcs {
+            if npc.npc_type.0 == 35 && npc.hp <= 0 && !self.world_header.downed_boss_3 {
+                self.world_header.downed_boss_3 = true;
+                tracing::info!("Skeletron defeated! downed_boss_3 = true. Dungeon is now open!");
+            }
+        }
+
+        // Dungeon Guardian Progression Gate: Trespassers below surface layer before Skeletron defeat are instakilled
+        if !self.world_header.downed_boss_3 {
+            let p_tile = self.player.body.position.to_tile_pos();
+            if p_tile.y >= 337 && p_tile.x >= 150 && p_tile.x <= 800 {
+                let guardian_alive = self.entities.npcs.iter().any(|n| n.npc_type.0 == 68 && n.active);
+                if !guardian_alive {
+                    let guard_pos = WorldPos::new(self.player.body.position.x(), self.player.body.position.y() - 250.0);
+                    self.entities.spawn_dungeon_guardian(guard_pos);
+                    self.audio.play(SoundId::Roar);
+                    tracing::warn!("Dungeon Guardian awakened to punish trespasser at {:?}", p_tile);
+                }
+            }
+        }
+
         // 5. Lighting updates (dynamic centered lightmap)
         let player_tile = self.player.body.position.to_tile_pos();
         self.light_map.min_tile = TilePos::new(player_tile.x - 60, player_tile.y - 45);
@@ -1190,6 +1402,7 @@ pub enum DialogueAction {
     ToggleShop,
     Heal,
     NextTip,
+    Curse,
     Close,
 }
 
@@ -1302,6 +1515,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         17 => terraria_entities::npc::Npc::new_merchant(ent_id, pos),
                         18 => terraria_entities::npc::Npc::new_nurse(ent_id, pos),
                         19 => terraria_entities::npc::Npc::new_demolitionist(ent_id, pos),
+                        37 => terraria_entities::npc::Npc::new_old_man(ent_id, pos),
+                        38 => terraria_entities::npc::Npc::new_clothier(ent_id, pos),
                         _ => terraria_entities::npc::Npc::new(
                             ent_id,
                             NpcId(npc_rec.npc_type),
@@ -1326,6 +1541,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 if !state.entities.npcs.iter().any(|n| n.npc_type.0 == 22) {
                     state.entities.spawn_guide(WorldPos::new(spawn_pos.x() + 32.0, spawn_pos.y()));
+                }
+                if !state.world_header.downed_boss_3 && !state.entities.npcs.iter().any(|n| n.npc_type.0 == 37) {
+                    let old_man_pos = WorldPos::new(
+                        state.world_header.dungeon_x as f32 * terraria_core::prelude::TILE_SIZE,
+                        (state.world_header.dungeon_y as f32 - 1.0) * terraria_core::prelude::TILE_SIZE,
+                    );
+                    state.entities.spawn_old_man(old_man_pos);
+                    tracing::info!("Spawned Old Man guardian at Dungeon entrance {:?}", old_man_pos);
                 }
             }
             Err(e) => {
@@ -1394,7 +1617,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let window = Arc::new(
         WindowBuilder::new()
-            .with_title("Horizon-T (Terraria-Rust) — Milestone 8: Town NPCs, Housing, Shops & Biomes")
+            .with_title("Horizon-T (Terraria-Rust) — Milestone 9: Magic, Mana, Armor, Skeletron & Dungeon Progression")
             .with_inner_size(PhysicalSize::new(initial_width, initial_height))
             .build(&event_loop)?,
     );
@@ -1424,9 +1647,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         camera.position = state.player.body.position;
 
-        // Populate Milestone 8 showcase: Town NPCs, Housing System, Merchant Shop, and Biomes
-        state.is_daytime = true;
-        state.current_biome = BiomeType::Forest;
+        // Populate Milestone 9 showcase: Magic, Mana Stars HUD, Meteor Armor, Skeletron Boss, and Dungeon Progression
+        state.is_daytime = false; // Night scene for Skeletron summon
+        state.current_biome = BiomeType::Dungeon;
         state.entities.npcs.clear();
         state.entities.projectiles.clear();
         state.entities.items.clear();
@@ -1435,214 +1658,149 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let p_pos = state.player.body.position;
         let p_tile = p_pos.to_tile_pos();
 
-        // 1. Build a handsome 2-story authentic Wooden House for Town NPCs
-        // Clear area around player for building
-        for dy in -16..=6 {
-            for dx in -24..=24 {
+        // 1. Build an authentic Blue Dungeon entrance structure
+        for dy in -18..=8 {
+            for dx in -28..=28 {
                 let tx = p_tile.x + dx;
                 let ty = p_tile.y + dy;
                 let mut tile = terraria_world::tile::Tile::EMPTY;
                 if dy > 0 {
                     tile.set_active(true);
-                    tile.set_type(TileId(0)); // Dirt foundation
+                    tile.set_type(TileId(41)); // Blue Dungeon Brick
+                    tile.wall_id = 7;          // Blue Dungeon Wall
                 }
                 state.world.set_tile(TilePos::new(tx, ty), tile);
             }
         }
 
-        // Room 1 (Ground Floor: x in -6..=6, y in -6..=0)
-        // Floor (y = 0): Wood Block (30)
-        for dx in -7..=7 {
-            let mut floor_tile = terraria_world::tile::Tile::EMPTY;
-            floor_tile.set_active(true);
-            floor_tile.set_type(TileId::WOOD_BLOCK);
-            state.world.set_tile(TilePos::new(p_tile.x + dx, p_tile.y), floor_tile);
+        // Dungeon archway columns and roof
+        for dy in -12..=0 {
+            // Left dungeon pillar
+            let mut t = terraria_world::tile::Tile::EMPTY;
+            t.set_active(true);
+            t.set_type(TileId(41));
+            t.wall_id = 7;
+            state.world.set_tile(TilePos::new(p_tile.x - 12, p_tile.y + dy), t);
+            state.world.set_tile(TilePos::new(p_tile.x - 11, p_tile.y + dy), t);
+
+            // Right dungeon pillar
+            state.world.set_tile(TilePos::new(p_tile.x + 11, p_tile.y + dy), t);
+            state.world.set_tile(TilePos::new(p_tile.x + 12, p_tile.y + dy), t);
         }
-
-        // Ceiling / 2nd Floor (y = -6): Wood Platforms (19) in center, Wood Blocks on edges
-        for dx in -7i32..=7i32 {
-            let mut ceil_tile = terraria_world::tile::Tile::EMPTY;
-            ceil_tile.set_active(true);
-            if dx.abs() >= 6 {
-                ceil_tile.set_type(TileId::WOOD_BLOCK);
-            } else {
-                ceil_tile.set_type(TileId::PLATFORMS);
-            }
-            state.world.set_tile(TilePos::new(p_tile.x + dx, p_tile.y - 6), ceil_tile);
+        // Archway roof
+        for dx in -12..=12 {
+            let mut t = terraria_world::tile::Tile::EMPTY;
+            t.set_active(true);
+            t.set_type(TileId(41));
+            t.wall_id = 7;
+            state.world.set_tile(TilePos::new(p_tile.x + dx, p_tile.y - 12), t);
         }
-
-        // Roof (y = -12): Wood Block (30)
-        for dx in -7..=7 {
-            let mut roof_tile = terraria_world::tile::Tile::EMPTY;
-            roof_tile.set_active(true);
-            roof_tile.set_type(TileId::WOOD_BLOCK);
-            state.world.set_tile(TilePos::new(p_tile.x + dx, p_tile.y - 12), roof_tile);
-        }
-
-        // Left and Right outer walls with Doors
-        for dy in -11..= -1 {
-            let ty = p_tile.y + dy;
-            // Left wall
-            let mut l_tile = terraria_world::tile::Tile::EMPTY;
-            l_tile.set_active(true);
-            if dy == -1 || dy == -2 || dy == -3 {
-                l_tile.set_type(TileId::CLOSED_DOOR); // Ground floor door
-            } else {
-                l_tile.set_type(TileId::WOOD_BLOCK);
-            }
-            state.world.set_tile(TilePos::new(p_tile.x - 7, ty), l_tile);
-
-            // Right wall
-            let mut r_tile = terraria_world::tile::Tile::EMPTY;
-            r_tile.set_active(true);
-            if dy == -1 || dy == -2 || dy == -3 {
-                r_tile.set_type(TileId::CLOSED_DOOR); // Ground floor door
-            } else {
-                r_tile.set_type(TileId::WOOD_BLOCK);
-            }
-            state.world.set_tile(TilePos::new(p_tile.x + 7, ty), r_tile);
-        }
-
-        // Interior Background Walls (Wood Wall: Wall 4)
-        for dy in -11..= -1 {
-            for dx in -6..=6 {
-                let tx = p_tile.x + dx;
-                let ty = p_tile.y + dy;
-                let mut tile = state.world.get_tile(TilePos::new(tx, ty)).unwrap_or_default();
-                tile.set_wall(terraria_core::prelude::WallId(4)); // Wood Wall
-                state.world.set_tile(TilePos::new(tx, ty), tile);
+        // Background Dungeon Wall inside archway
+        for dy in -11..=-1 {
+            for dx in -10..=10 {
+                let mut t = state.world.get_tile(TilePos::new(p_tile.x + dx, p_tile.y + dy)).unwrap_or(terraria_world::tile::Tile::EMPTY);
+                t.wall_id = 7;
+                state.world.set_tile(TilePos::new(p_tile.x + dx, p_tile.y + dy), t);
             }
         }
-
-        // Furniture: Ground Floor (Table, Chair, Torches)
-        let mut chair1 = terraria_world::tile::Tile::EMPTY;
-        chair1.set_active(true);
-        chair1.set_type(TileId::CHAIR);
-        chair1.set_wall(terraria_core::prelude::WallId(4));
-        state.world.set_tile(TilePos::new(p_tile.x - 4, p_tile.y - 1), chair1);
-
-        let mut table1 = terraria_world::tile::Tile::EMPTY;
-        table1.set_active(true);
-        table1.set_type(TileId::TABLE);
-        table1.set_wall(terraria_core::prelude::WallId(4));
-        state.world.set_tile(TilePos::new(p_tile.x - 2, p_tile.y - 1), table1);
-
-        let mut torch1 = terraria_world::tile::Tile::EMPTY;
-        torch1.set_active(true);
-        torch1.set_type(TileId::TORCH);
-        torch1.set_wall(terraria_core::prelude::WallId(4));
-        state.world.set_tile(TilePos::new(p_tile.x - 3, p_tile.y - 3), torch1);
-
-        // Furniture: Upper Floor (Table, Chair, Torches)
-        let mut chair2 = terraria_world::tile::Tile::EMPTY;
-        chair2.set_active(true);
-        chair2.set_type(TileId::CHAIR);
-        chair2.set_wall(terraria_core::prelude::WallId(4));
-        state.world.set_tile(TilePos::new(p_tile.x + 2, p_tile.y - 7), chair2);
-
-        let mut table2 = terraria_world::tile::Tile::EMPTY;
-        table2.set_active(true);
-        table2.set_type(TileId::TABLE);
-        table2.set_wall(terraria_core::prelude::WallId(4));
-        state.world.set_tile(TilePos::new(p_tile.x + 4, p_tile.y - 7), table2);
-
-        let mut torch2 = terraria_world::tile::Tile::EMPTY;
-        torch2.set_active(true);
-        torch2.set_type(TileId::TORCH);
-        torch2.set_wall(terraria_core::prelude::WallId(4));
-        state.world.set_tile(TilePos::new(p_tile.x + 3, p_tile.y - 9), torch2);
-
-        // 2. Validate Housing and register suitable rooms
-        let room1_tile = TilePos::new(p_tile.x - 3, p_tile.y - 2);
-        let suitability1 = validate_housing(&state.world, room1_tile);
-        assert!(suitability1.is_suitable(), "Ground floor room must be suitable");
-
-        let room2_tile = TilePos::new(p_tile.x + 3, p_tile.y - 8);
-        let suitability2 = validate_housing(&state.world, room2_tile);
-        assert!(suitability2.is_suitable(), "Upper floor room must be suitable");
-
-        state.housing.rooms.clear();
-        state.housing.assignments.clear();
-        if let HousingSuitability::Suitable(info1) = suitability1 {
-            state.housing.rooms.push(info1);
-            state.housing.assignments.push(RoomAssignment {
-                npc_type: NpcId(22), // Guide assigned to room 1
-                home_tile: room1_tile,
-            });
-        }
-        if let HousingSuitability::Suitable(info2) = suitability2 {
-            state.housing.rooms.push(info2);
-            state.housing.assignments.push(RoomAssignment {
-                npc_type: NpcId(17), // Merchant assigned to room 2
-                home_tile: room2_tile,
-            });
+        // Dungeon Spikes (Tile 48) on exterior defense ledge
+        for dx in [-14, -13, 13, 14] {
+            let mut spike = terraria_world::tile::Tile::EMPTY;
+            spike.set_active(true);
+            spike.set_type(TileId(48));
+            state.world.set_tile(TilePos::new(p_tile.x + dx, p_tile.y), spike);
         }
 
-        // 3. Spawn All 4 Town NPCs
-        // Guide (NPC 22) standing in ground floor room
-        let guide_pos = WorldPos::new(
-            (p_tile.x - 3) as f32 * TILE_SIZE,
+        // Torches lighting the entrance
+        let mut torch = terraria_world::tile::Tile::EMPTY;
+        torch.set_active(true);
+        torch.set_type(TileId(4));
+        state.world.set_tile(TilePos::new(p_tile.x - 10, p_tile.y - 6), torch);
+        state.world.set_tile(TilePos::new(p_tile.x + 10, p_tile.y - 6), torch);
+
+        // 2. Spawn Skeletron Boss (Head + Left Hand + Right Hand)
+        let skel_pos = WorldPos::new(
+            p_pos.x() + 30.0,
+            p_pos.y() - 140.0,
+        );
+        let (head_id, left_id, right_id) = state.entities.spawn_skeletron(skel_pos);
+        if let Some(head) = state.entities.npcs.iter_mut().find(|n| n.id == head_id) {
+            head.hp = 3520; // 80% HP
+            head.max_hp = 4400;
+        }
+        if let Some(left) = state.entities.npcs.iter_mut().find(|n| n.id == left_id) {
+            left.body.position = WorldPos::new(skel_pos.x() - 95.0, skel_pos.y() + 60.0);
+        }
+        if let Some(right) = state.entities.npcs.iter_mut().find(|n| n.id == right_id) {
+            right.body.position = WorldPos::new(skel_pos.x() + 115.0, skel_pos.y() + 70.0);
+        }
+
+        // Old Man (NPC 37) standing at dungeon entrance
+        let old_man_pos = WorldPos::new(
+            (p_tile.x - 6) as f32 * TILE_SIZE,
             (p_tile.y - 3) as f32 * TILE_SIZE,
         );
-        let guide_id = state.entities.spawn_guide(guide_pos);
-        if let Some(g) = state.entities.npcs.iter_mut().find(|n| n.id == guide_id) {
-            g.home_tile = Some(room1_tile);
-            g.homeless = false;
-        }
+        let old_man_id = state.entities.spawn_old_man(old_man_pos);
 
-        // Merchant (NPC 17) standing in upper floor room
-        let merchant_pos = WorldPos::new(
-            (p_tile.x + 3) as f32 * TILE_SIZE,
-            (p_tile.y - 9) as f32 * TILE_SIZE,
-        );
-        let merchant_id = state.entities.spawn_merchant(merchant_pos);
-        if let Some(m) = state.entities.npcs.iter_mut().find(|n| n.id == merchant_id) {
-            m.home_tile = Some(room2_tile);
-            m.homeless = false;
-        }
-
-        // Nurse (NPC 18) standing on ground outside house
-        let nurse_pos = WorldPos::new(
-            (p_tile.x - 11) as f32 * TILE_SIZE,
+        // Angry Bones (NPC 31) approaching
+        let bones_pos = WorldPos::new(
+            (p_tile.x + 8) as f32 * TILE_SIZE,
             (p_tile.y - 3) as f32 * TILE_SIZE,
         );
-        state.entities.spawn_nurse(nurse_pos);
+        state.entities.spawn_angry_bones(bones_pos);
 
-        // Demolitionist (NPC 19) standing on ground right of house
-        let demo_pos = WorldPos::new(
-            (p_tile.x + 11) as f32 * TILE_SIZE,
-            (p_tile.y - 3) as f32 * TILE_SIZE,
+        // Active Magic Projectiles in flight
+        // Space Gun Laser beam
+        state.entities.spawn_laser(
+            EntityId(0),
+            WorldPos::new(p_pos.x() + 24.0, p_pos.y() + 10.0),
+            Vec2::new(10.0, -3.0),
+            21,
+            0.5,
         );
-        state.entities.spawn_demolitionist(demo_pos);
+        // Water Bolt bouncing
+        state.entities.spawn_water_bolt(
+            EntityId(0),
+            WorldPos::new(p_pos.x() + 70.0, p_pos.y() - 20.0),
+            Vec2::new(4.0, -3.5),
+            24,
+            5.0,
+        );
 
-        // 4. Activate Merchant Dialogue & Shop window
-        state.active_dialogue_npc = Some(merchant_id);
-        state.show_shop = true;
-        state.housing_query_mode = true;
-        state.housing_query_tile = Some(room1_tile);
-        state.housing_feedback = Some("This housing is suitable.".to_string());
+        // 3. Player Setup: Meteor Armor Set Bonus (Space Gun free mana) & 140/200 Mana
+        state.player.max_mana = 200;
+        state.player.mana = 140; // 7 full blue stars, 3 empty stars
+        state.player.hp = 360;
+        state.player.max_hp = 400;
 
-        // 5. Player Equipment and Inventory
-        state.player.inventory.armor[0] = Item::new(ItemId::IRON_HELMET, 1);
-        state.player.inventory.armor[1] = Item::new(ItemId::IRON_CHAINMAIL, 1);
-        state.player.inventory.armor[2] = Item::new(ItemId::IRON_GREAVES, 1);
-        state.player.inventory.slots[0] = Item::new(ItemId::GOLD_PICKAXE, 1);
-        state.player.inventory.slots[1] = Item::new(ItemId::COPPER_BROADSWORD, 1);
-        state.player.inventory.slots[2] = Item::new(ItemId::new(39), 1); // Wooden Bow
-        state.player.inventory.slots[3] = Item::new(ItemId::new(40), 200); // Wooden Arrow
-        state.player.inventory.slots[4] = Item::new(ItemId::new(73), 15); // 15 Gold Coins
-        state.player.inventory.slots[5] = Item::new(ItemId::new(72), 45); // 45 Silver Coins
-        state.player.inventory.slots[6] = Item::new(ItemId::new(71), 80); // 80 Copper Coins
+        // Equip Meteor Armor
+        state.player.inventory.armor[0] = Item::new(ItemId::METEOR_HELMET, 1);
+        state.player.inventory.armor[1] = Item::new(ItemId::METEOR_SUIT, 1);
+        state.player.inventory.armor[2] = Item::new(ItemId::METEOR_LEGGINGS, 1);
+
+        // Hotbar magic weapons & consumables
+        state.player.inventory.slots[0] = Item::new(ItemId::SPACE_GUN, 1);
+        state.player.inventory.slots[1] = Item::new(ItemId::WATER_BOLT, 1);
+        state.player.inventory.slots[2] = Item::new(ItemId::VILETHORN, 1);
+        state.player.inventory.slots[3] = Item::new(ItemId::MAGIC_MISSILE, 1);
+        state.player.inventory.slots[4] = Item::new(ItemId::RUBY_STAFF, 1);
+        state.player.inventory.slots[5] = Item::new(ItemId::MANA_CRYSTAL, 5);
+        state.player.inventory.slots[6] = Item::new(ItemId::MANA_POTION, 15);
+        state.player.inventory.slots[7] = Item::new(ItemId::new(73), 12); // Gold coins
         state.player.inventory.select_slot(0);
 
-        // Position player in the scene
+        // Position player in the scene facing right toward Skeletron
         state.player.body.position = WorldPos::new(
-            (p_tile.x) as f32 * TILE_SIZE,
+            (p_tile.x - 2) as f32 * TILE_SIZE,
             (p_tile.y - 3) as f32 * TILE_SIZE,
         );
-        camera.position = state.player.body.position;
+        state.player.direction = terraria_core::prelude::Direction::Right;
+        camera.position = WorldPos::new(state.player.body.position.x() + 40.0, state.player.body.position.y() - 40.0);
 
-        // Update lighting centered on house and NPCs
+        // Activate Old Man dialogue prompt with [Curse] button
+        state.active_dialogue_npc = Some(old_man_id);
+
+        // Update lighting centered on dungeon entrance & Skeletron
         let player_tile = state.player.body.position.to_tile_pos();
         state.light_map.min_tile = TilePos::new(player_tile.x - 60, player_tile.y - 45);
         state.light_propagator.compute_lighting(
@@ -1652,12 +1810,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
 
         tracing::info!(
-            "Capturing Milestone 8 frame with Town NPCs, Housing, Merchant Shop, and Biomes to: {}",
+            "Capturing Milestone 9 frame with Magic, Mana HUD, Skeletron Boss, and Dungeon to: {}",
             path
         );
         let interpolated_pos = state.player.body.position;
 
-        let merchant_shop = terraria_items::prelude::get_npc_shop_inventory(NpcId(17));
         let render_options = WorldRenderOptions {
             light_map: Some(&state.light_map),
             entities: Some(&state.entities),
@@ -1665,10 +1822,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             show_hud: true,
             show_crafting: false,
             open_chest: None,
-            active_npc_dialogue: Some(("Merchant", "Greetings! How may I help you today?", true, false)),
-            shop_items: Some(&merchant_shop),
-            housing_query: Some((room1_tile, "This housing is suitable.", true)),
-            ambient_tint: state.current_biome.ambient_tint(),
+            active_npc_dialogue: Some(("Old Man", "Please, stranger, defeat my master and free me from this curse!", false, false, true)),
+            shop_items: None,
+            housing_query: None,
+            ambient_tint: [0.75, 0.78, 0.95, 1.0],
         };
 
         match renderer.render_to_rgba(
@@ -1965,6 +2122,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 input_state.dialogue_action_requested = Some(DialogueAction::Heal);
                             }
                         }
+                        PhysicalKey::Code(KeyCode::KeyC) if is_pressed => {
+                            if state.active_dialogue_npc.is_some() {
+                                input_state.dialogue_action_requested = Some(DialogueAction::Curse);
+                            }
+                        }
                         PhysicalKey::Code(KeyCode::KeyT) if is_pressed => {
                             if state.active_dialogue_npc.is_some() {
                                 input_state.dialogue_action_requested = Some(DialogueAction::NextTip);
@@ -2045,22 +2207,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                     let (dialogue_info, shop_items_vec) = if let Some(id) = state.active_dialogue_npc {
                         if let Some(npc) = state.entities.npcs.iter().find(|n| n.id == id) {
-                            let (has_shop, has_heal, text) = match npc.npc_type.0 {
-                                17 => (true, false, "Greetings! How may I help you today?"),
-                                18 => (false, true, "Need patching up? That will be a modest fee!"),
-                                19 => (true, false, "Got explosives for all your excavating needs!"),
+                            let (has_shop, has_heal, has_curse, text) = match npc.npc_type.0 {
+                                17 => (true, false, false, "Greetings! How may I help you today?"),
+                                18 => (false, true, false, "Need patching up? That will be a modest fee!"),
+                                19 => (true, false, false, "Got explosives for all your excavating needs!"),
                                 22 => {
                                     let tips = guide_dialogue_pool();
-                                    (false, false, tips[state.current_guide_tip_idx % tips.len()])
+                                    (false, false, false, tips[state.current_guide_tip_idx % tips.len()])
                                 }
-                                _ => (false, false, "Hello adventurer!"),
+                                37 => {
+                                    if state.is_daytime {
+                                        (false, false, false, "I cannot let you enter until you free me of my curse. Come back at night.")
+                                    } else {
+                                        (false, false, true, "Please, stranger, defeat my master and free me from this curse!")
+                                    }
+                                }
+                                38 => (true, false, false, "Thanks for freeing me from that curse! Check out these fine threads."),
+                                _ => (false, false, false, "Hello adventurer!"),
                             };
                             let shop = if state.show_shop && has_shop {
                                 Some(terraria_items::prelude::get_npc_shop_inventory(npc.npc_type))
                             } else {
                                 None
                             };
-                            (Some((npc.name.as_str(), text, has_shop, has_heal)), shop)
+                            (Some((npc.name.as_str(), text, has_shop, has_heal, has_curse)), shop)
                         } else {
                             (None, None)
                         }
@@ -3306,15 +3476,17 @@ mod tests {
         // Damage player from 120 HP down to 60 HP (missing 60 HP)
         state.player.hp = 60;
         state.player.inventory.add_coins(10_000); // 1 Gold
-        // Cost: 60 missing HP * 75 copper = 4,500 copper
+        // Cost with no bosses downed: 60 missing HP * 1 copper = 60 copper
+        let pricing = terraria_items::prelude::NursePricingParams::default();
         let heal_res = terraria_items::prelude::nurse_heal_player(
             &mut state.player.inventory,
             &mut state.player.hp,
             state.player.max_hp,
+            &pricing,
         );
-        assert_eq!(heal_res, Ok(4_500));
+        assert_eq!(heal_res, Ok(60));
         assert_eq!(state.player.hp, 120);
-        assert_eq!(state.player.inventory.total_copper_wealth(), 6_500);
+        assert_eq!(state.player.inventory.total_copper_wealth(), 10_940);
 
         // 7. Biome Detection & Ambient Tint
         let detected = detect_biome(&state.world, TilePos::new(50, 48), 50.0, 75.0);
@@ -3335,5 +3507,137 @@ mod tests {
         assert_eq!(reloaded.rooms.len(), 4, "Must preserve all 4 Housing assignments in Section 8");
         assert!(reloaded.rooms.iter().any(|r| r.npc_type == 22));
         assert!(reloaded.rooms.iter().any(|r| r.npc_type == 17));
+    }
+
+    #[test]
+    fn test_milestone9_magic_mana_skeletron_dungeon_e2e() {
+        let mut state = EngineState::new(100, 100);
+        let mut input_state = InputState::default();
+        let default_input = PlayerInput::default();
+        let camera = Camera2D::new(Vec2::new(1280.0, 720.0));
+
+        // 1. Mana Architecture & Capacity Scaling (20 -> 200 via 9 Mana Crystals)
+        assert_eq!(state.player.max_mana, 20);
+        assert_eq!(state.player.mana, 20);
+
+        // Consume 9 Mana Crystals
+        for i in 1..=9 {
+            assert!(state.player.use_mana_crystal(), "Crystal {} should succeed", i);
+            assert_eq!(state.player.max_mana, 20 + i * 20);
+        }
+        assert_eq!(state.player.max_mana, 200);
+        assert_eq!(state.player.effective_max_mana(), 200);
+        // 10th crystal must be refused (200 is cap)
+        assert!(!state.player.use_mana_crystal());
+
+        // Mana Sickness & Mana Potion (Restores 100 mana, inflicts 300 ticks sickness)
+        state.player.mana = 50;
+        state.player.use_mana_potion(100);
+        assert_eq!(state.player.mana, 150);
+        assert_eq!(state.player.mana_sickness_timer, 300);
+        assert!(state.player.magic_damage_multiplier() < 1.0, "Mana Sickness must penalize magic damage");
+
+        // 2. Armor Set Bonuses
+        // Meteor Armor: Space Gun 0 mana cost + 27% magic damage
+        state.player.inventory.armor[0] = Item::new(ItemId::METEOR_HELMET, 1);
+        state.player.inventory.armor[1] = Item::new(ItemId::METEOR_SUIT, 1);
+        state.player.inventory.armor[2] = Item::new(ItemId::METEOR_LEGGINGS, 1);
+        assert!(state.player.inventory.space_gun_free_mana());
+        let meteor_mods = state.player.inventory.get_equipment_stat_modifiers();
+        assert!((meteor_mods.magic_damage_mult - 1.27).abs() < 0.001);
+
+        // Jungle Armor: +80 max mana, -16% mana cost, +12% magic crit
+        state.player.inventory.armor[0] = Item::new(ItemId::JUNGLE_HAT, 1);
+        state.player.inventory.armor[1] = Item::new(ItemId::JUNGLE_SHIRT, 1);
+        state.player.inventory.armor[2] = Item::new(ItemId::JUNGLE_PANTS, 1);
+        assert!(!state.player.inventory.space_gun_free_mana());
+        let jungle_mods = state.player.inventory.get_equipment_stat_modifiers();
+        assert_eq!(jungle_mods.max_mana_bonus, 80);
+        assert!((jungle_mods.mana_cost_mult - 0.84).abs() < 0.001);
+
+        // 3. Magic Weapon Firing & Projectiles
+        // Re-equip Meteor Armor for Space Gun test
+        state.player.inventory.armor[0] = Item::new(ItemId::METEOR_HELMET, 1);
+        state.player.inventory.armor[1] = Item::new(ItemId::METEOR_SUIT, 1);
+        state.player.inventory.armor[2] = Item::new(ItemId::METEOR_LEGGINGS, 1);
+
+        state.player.inventory.slots[0] = Item::new(ItemId::SPACE_GUN, 1);
+        state.player.inventory.select_slot(0);
+
+        // Clear Mana Sickness for clean test
+        state.player.mana_sickness_timer = 0;
+        state.player.mana = 200;
+
+        // Fire Space Gun: Cost is 0 with Meteor Armor
+        input_state.mouse_left = true;
+        input_state.cursor_screen_pos = Vec2::new(800.0, 360.0);
+        state.tick(100, &default_input, &mut input_state, &camera);
+        input_state.mouse_left = false;
+
+        assert_eq!(state.player.mana, 200, "Space Gun must cost 0 mana with Meteor Armor");
+        assert_eq!(state.entities.projectiles.len(), 1);
+        assert_eq!(state.entities.projectiles[0].proj_type.0, 20, "Must spawn Laser projectile");
+
+        // Fire Water Bolt: Costs 10 mana
+        state.player.inventory.slots[1] = Item::new(ItemId::WATER_BOLT, 1);
+        state.player.inventory.select_slot(1);
+        input_state.mine_cooldown = 0;
+        input_state.mouse_left = true;
+        state.tick(120, &default_input, &mut input_state, &camera);
+        input_state.mouse_left = false;
+
+        assert_eq!(state.player.mana, 190, "Water Bolt must consume 10 mana");
+        assert_eq!(state.entities.projectiles.len(), 2);
+        assert_eq!(state.entities.projectiles[1].proj_type.0, 27, "Must spawn Water Bolt projectile");
+        assert_eq!(state.entities.projectiles[1].bounces_left, 5, "Water Bolt must have 5 bounces");
+
+        // 4. Old Man Dialogue & Skeletron Summoning
+        state.is_daytime = false; // Night time
+        let old_man_pos = WorldPos::new(500.0, 400.0);
+        let old_man_id = state.entities.spawn_old_man(old_man_pos);
+        state.active_dialogue_npc = Some(old_man_id);
+
+        // Click [Curse]
+        input_state.dialogue_action_requested = Some(DialogueAction::Curse);
+        state.tick(150, &default_input, &mut input_state, &camera);
+
+        // Old Man should be despawned and Skeletron spawned
+        assert!(!state.entities.npcs.iter().any(|n| n.id == old_man_id && n.active), "Old Man must despawn upon curse");
+        let skeletron_head = state.entities.npcs.iter().find(|n| n.npc_type.0 == 35 && n.active);
+        assert!(skeletron_head.is_some(), "Skeletron Head must spawn");
+        let head = skeletron_head.unwrap();
+        assert_eq!(head.hp, 4400);
+        assert_eq!(head.max_hp, 4400);
+
+        let skeletron_hands = state.entities.npcs.iter().filter(|n| n.npc_type.0 == 36 && n.active).count();
+        assert_eq!(skeletron_hands, 2, "Must spawn 2 Skeletron hands");
+
+        // 5. Skeletron Defeat & Dungeon Gate
+        assert!(!state.world_header.downed_boss_3);
+
+        // Skeletron Head dies
+        if let Some(h) = state.entities.npcs.iter_mut().find(|n| n.npc_type.0 == 35) {
+            h.hp = 0;
+        }
+        state.tick(160, &default_input, &mut input_state, &camera);
+        assert!(state.world_header.downed_boss_3, "Defeating Skeletron Head must set downed_boss_3 = true");
+
+        // 6. Clothier Arrival (NPC 38)
+        state.is_daytime = true; // Morning arrives after Skeletron defeat
+        state.entities.spawn_guide(WorldPos::new(100.0, 100.0)); // Guide already exists in world
+        let vacant_room = TilePos::new(60, 45);
+        state.housing.rooms.push(RoomInfo {
+            min_x: 55,
+            max_x: 65,
+            min_y: 40,
+            max_y: 48,
+            total_tiles: 80,
+            home_tile: vacant_room,
+        });
+        state.check_town_npc_spawns(180);
+        assert!(
+            state.entities.npcs.iter().any(|n| n.npc_type.0 == 38 && n.active),
+            "Clothier must arrive after Skeletron is defeated when vacant house exists"
+        );
     }
 }

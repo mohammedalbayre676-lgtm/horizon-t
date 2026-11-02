@@ -24,6 +24,14 @@ pub enum NpcVariant {
     Merchant,
     Nurse,
     Demolitionist,
+    OldMan,
+    SkeletronHead,
+    SkeletronHand,
+    DungeonGuardian,
+    AngryBones,
+    DarkCaster,
+    CursedSkull,
+    Clothier,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -298,6 +306,114 @@ impl Npc {
         npc.knockback_resist = 0.50;
         npc.friendly = true;
         npc.town_npc = true;
+        npc
+    }
+
+    /// Spawns the Old Man (NPC ID 37): Friendly guardian at Dungeon entrance.
+    pub fn new_old_man(id: EntityId, pos: WorldPos) -> Self {
+        let mut npc = Self::new(id, NpcId::OLD_MAN, pos, Vec2::new(18.0, 40.0));
+        npc.name = "Old Man".to_string();
+        npc.hp = 250;
+        npc.max_hp = 250;
+        npc.defense = 15;
+        npc.damage = 10;
+        npc.knockback_resist = 0.50;
+        npc.friendly = true;
+        npc.town_npc = true;
+        npc
+    }
+
+    /// Spawns the Clothier (NPC ID 38): Friendly Town NPC unlocked after defeating Skeletron.
+    pub fn new_clothier(id: EntityId, pos: WorldPos) -> Self {
+        let mut npc = Self::new(id, NpcId::CLOTHIER, pos, Vec2::new(18.0, 40.0));
+        npc.name = "Clothier".to_string();
+        npc.hp = 250;
+        npc.max_hp = 250;
+        npc.defense = 15;
+        npc.damage = 10;
+        npc.knockback_resist = 0.50;
+        npc.friendly = true;
+        npc.town_npc = true;
+        npc
+    }
+
+    /// Spawns Skeletron Head (NPC ID 35): HP 4400, Def 10 (0 spinning), Dmg 32 (64 spinning).
+    pub fn new_skeletron_head(id: EntityId, pos: WorldPos) -> Self {
+        let mut npc = Self::new(id, NpcId::SKELETRON_HEAD, pos, Vec2::new(80.0, 102.0));
+        npc.name = "Skeletron".to_string();
+        npc.hp = 4400;
+        npc.max_hp = 4400;
+        npc.defense = 10;
+        npc.damage = 32;
+        npc.knockback_resist = 1.0;
+        npc.boss = true;
+        npc.body.gravity = 0.0;
+        npc
+    }
+
+    /// Spawns Skeletron Hand (NPC ID 36): HP 600, Def 14, Dmg 20.
+    pub fn new_skeletron_hand(id: EntityId, pos: WorldPos, is_left: bool) -> Self {
+        let mut npc = Self::new(id, NpcId::SKELETRON_HAND, pos, Vec2::new(52.0, 52.0));
+        npc.name = if is_left { "Skeletron Hand (L)".to_string() } else { "Skeletron Hand (R)".to_string() };
+        npc.hp = 600;
+        npc.max_hp = 600;
+        npc.defense = 14;
+        npc.damage = 20;
+        npc.knockback_resist = 0.90;
+        npc.boss = true;
+        npc.body.gravity = 0.0;
+        npc.ai_state[0] = if is_left { -1.0 } else { 1.0 }; // Hand side
+        npc
+    }
+
+    /// Spawns the Dungeon Guardian (NPC ID 68): 1000 HP, 9999 Def, 9000 Dmg, ultra-fast flying charge.
+    pub fn new_dungeon_guardian(id: EntityId, pos: WorldPos) -> Self {
+        let mut npc = Self::new(id, NpcId::DUNGEON_GUARDIAN, pos, Vec2::new(80.0, 102.0));
+        npc.name = "Dungeon Guardian".to_string();
+        npc.hp = 1000;
+        npc.max_hp = 1000;
+        npc.defense = 9999;
+        npc.damage = 9000;
+        npc.knockback_resist = 1.0;
+        npc.boss = false;
+        npc.body.gravity = 0.0;
+        npc
+    }
+
+    /// Spawns Angry Bones (NPC ID 31): HP 80, Def 8, Dmg 26, Fighter AI.
+    pub fn new_angry_bones(id: EntityId, pos: WorldPos) -> Self {
+        let mut npc = Self::new(id, NpcId::ANGRY_BONES, pos, Vec2::new(18.0, 40.0));
+        npc.name = "Angry Bones".to_string();
+        npc.hp = 80;
+        npc.max_hp = 80;
+        npc.defense = 8;
+        npc.damage = 26;
+        npc.knockback_resist = 0.40;
+        npc
+    }
+
+    /// Spawns Dark Caster (NPC ID 34): HP 50, Def 2, Dmg 20, fires Water Spheres.
+    pub fn new_dark_caster(id: EntityId, pos: WorldPos) -> Self {
+        let mut npc = Self::new(id, NpcId::DARK_CASTER, pos, Vec2::new(18.0, 40.0));
+        npc.name = "Dark Caster".to_string();
+        npc.hp = 50;
+        npc.max_hp = 50;
+        npc.defense = 2;
+        npc.damage = 20;
+        npc.knockback_resist = 0.60;
+        npc
+    }
+
+    /// Spawns Cursed Skull (NPC ID 32): HP 40, Def 6, Dmg 35, floats through walls.
+    pub fn new_cursed_skull(id: EntityId, pos: WorldPos) -> Self {
+        let mut npc = Self::new(id, NpcId::CURSED_SKULL, pos, Vec2::new(26.0, 28.0));
+        npc.name = "Cursed Skull".to_string();
+        npc.hp = 40;
+        npc.max_hp = 40;
+        npc.defense = 6;
+        npc.damage = 35;
+        npc.knockback_resist = 0.80;
+        npc.body.gravity = 0.0;
         npc
     }
 
@@ -697,9 +813,164 @@ impl Npc {
                 }
             }
 
-            // Town NPC AI (Guide 22, Merchant 17, Nurse 18, Demolitionist 19)
-            22 | 17 | 18 | 19 => {
+            // Town NPC AI (Guide 22, Merchant 17, Nurse 18, Demolitionist 19, Old Man 37, Clothier 38)
+            22 | 17 | 18 | 19 | 37 | 38 => {
                 self.update_town_npc_ai(player_pos, is_daytime, world, _registry);
+            }
+
+            // Skeletron Head AI (AI Style 11)
+            35 => {
+                let p_center = Vec2::new(player_pos.x() + 10.0, player_pos.y() + 21.0);
+                let head_center = Vec2::new(self.body.position.x() + 40.0, self.body.position.y() + 50.0);
+                let to_player = p_center - head_center;
+                let dist = to_player.length();
+
+                // Dawn Enrage (Dungeon Guardian Mode at daybreak)
+                if is_daytime {
+                    self.defense = 9999;
+                    self.damage = 1000;
+                    self.rotation += 0.40;
+                    if dist > 1.0 {
+                        self.body.velocity = to_player.normalize() * 14.0;
+                    }
+                    return;
+                }
+
+                // AI States: 0 = Floating hover with sinusoidal sway, 1 = Spinning attack charge
+                if self.ai_state[1] == 0.0 {
+                    // Normal floating hover above player
+                    self.defense = 10;
+                    self.damage = 32;
+                    self.rotation = 0.0;
+                    self.ai_state[2] += 1.0;
+
+                    let sway = (self.ai_state[2] * 0.04).sin() * 120.0;
+                    let target = Vec2::new(p_center.x + sway, p_center.y - 180.0);
+                    let to_target = target - head_center;
+
+                    self.body.velocity += to_target.clamp_length_max(0.20);
+                    self.body.velocity = self.body.velocity.clamp_length_max(4.0);
+
+                    // Switch to Spin Attack after 400 ticks (~6.6s)
+                    if self.ai_state[2] >= 400.0 {
+                        self.ai_state[1] = 1.0;
+                        self.ai_state[2] = 0.0;
+                        self.ai_state[3] = 0.0;
+                    }
+                } else {
+                    // Spinning Attack Charge
+                    self.defense = 0;
+                    self.damage = 64; // Damage doubles while spinning
+                    self.rotation += 0.35;
+                    self.ai_state[3] += 1.0;
+
+                    if dist > 1.0 {
+                        let dir = to_player.normalize();
+                        self.body.velocity += dir * 0.15;
+                        self.body.velocity = self.body.velocity.clamp_length_max(5.8);
+                    }
+
+                    // Return to hover after 280 ticks (~4.6s)
+                    if self.ai_state[3] >= 280.0 {
+                        self.ai_state[1] = 0.0;
+                        self.ai_state[2] = 0.0;
+                        self.ai_state[3] = 0.0;
+                        self.rotation = 0.0;
+                    }
+                }
+            }
+
+            // Skeletron Hand AI (Sweeping arm swipes attached to head)
+            36 => {
+                let p_center = Vec2::new(player_pos.x() + 10.0, player_pos.y() + 21.0);
+                let hand_center = Vec2::new(self.body.position.x() + 26.0, self.body.position.y() + 26.0);
+                let to_player = p_center - hand_center;
+                let dist = to_player.length();
+
+                self.ai_state[1] += 1.0;
+                let side_offset = self.ai_state[0] * 140.0;
+
+                if self.ai_state[2] == 0.0 {
+                    // Hover beside head / above player
+                    let target = Vec2::new(p_center.x + side_offset, p_center.y - 60.0);
+                    let to_target = target - hand_center;
+                    self.body.velocity += to_target.clamp_length_max(0.25);
+                    self.body.velocity = self.body.velocity.clamp_length_max(5.0);
+
+                    if self.ai_state[1] >= 180.0 {
+                        self.ai_state[2] = 1.0; // Initiate swipe
+                        self.ai_state[1] = 0.0;
+                    }
+                } else {
+                    // Swipe down toward player
+                    if self.ai_state[1] == 1.0 && dist > 1.0 {
+                        self.body.velocity = to_player.normalize() * 8.0;
+                    }
+                    if self.ai_state[1] >= 45.0 {
+                        self.ai_state[2] = 0.0;
+                        self.ai_state[1] = 0.0;
+                    }
+                }
+            }
+
+            // Dungeon Guardian AI (Rapid spinning instakill)
+            68 => {
+                let p_center = Vec2::new(player_pos.x() + 10.0, player_pos.y() + 21.0);
+                let guard_center = Vec2::new(self.body.position.x() + 40.0, self.body.position.y() + 50.0);
+                let to_player = p_center - guard_center;
+                let dist = to_player.length();
+
+                self.rotation += 0.40;
+                if dist > 1.0 {
+                    self.body.velocity = to_player.normalize() * 16.0;
+                }
+            }
+
+            // Angry Bones AI (AI Style 3 Fighter)
+            31 => {
+                let dx = player_pos.x() - self.body.position.x();
+                let dir = if dx > 0.0 { 1.0 } else { -1.0 };
+                self.direction = if dir > 0.0 { Direction::Right } else { Direction::Left };
+
+                let target_vx = dir * 2.2;
+                self.body.velocity.x = self.body.velocity.x * 0.8 + target_vx * 0.2;
+
+                if self.body.on_ground && (self.body.against_wall_left || self.body.against_wall_right) {
+                    self.body.velocity.y = -6.2;
+                }
+            }
+
+            // Dark Caster AI (Spellcaster - fires Water Spheres)
+            34 => {
+                let dx = player_pos.x() - self.body.position.x();
+                self.direction = if dx > 0.0 { Direction::Right } else { Direction::Left };
+                self.body.velocity.x *= 0.8;
+
+                self.ai_state[1] += 1.0;
+                if self.ai_state[1] >= 180.0 {
+                    self.ai_state[1] = 0.0;
+                    // Fire Water Sphere projectile
+                    let spawn_pos = WorldPos::new(self.body.position.x() + 9.0, self.body.position.y() + 10.0);
+                    let to_p = player_pos.0 - spawn_pos.0;
+                    let vel = if to_p.length() > 1.0 { to_p.normalize() * 4.0 } else { Vec2::new(4.0, 0.0) };
+                    self.pending_spawns.push((NpcId(16), spawn_pos, vel));
+                }
+            }
+
+            // Cursed Skull AI (Floats through walls)
+            32 => {
+                let p_center = Vec2::new(player_pos.x() + 10.0, player_pos.y() + 21.0);
+                let skull_center = Vec2::new(self.body.position.x() + 13.0, self.body.position.y() + 14.0);
+                let to_player = p_center - skull_center;
+                let dist = to_player.length();
+
+                self.ai_state[1] += 1.0;
+                if dist > 1.0 {
+                    let dir = to_player.normalize();
+                    self.body.velocity += dir * 0.08;
+                    self.body.velocity = self.body.velocity.clamp_length_max(2.5);
+                    self.rotation = dir.y.atan2(dir.x);
+                }
             }
 
             _ => {}
@@ -918,10 +1189,38 @@ impl Npc {
                 }
             }
             // Giant Worm (NPC ID 10): 20-50 Copper Coins (ID 71)
-            10 => {
+            10..=12 => {
                 let coin_count = 20 + (tick_seed % 31) as i32;
                 drops.push(Item::new(ItemId(71), coin_count));
             }
+            // Skeletron Head (NPC ID 35): 25-40 Bones (ID 154), 5-15 Lesser Healing Potions (ID 28), 3 Gold (ID 73)
+            35 => {
+                let bone_count = 25 + (tick_seed % 16) as i32;
+                let pot_count = 5 + (tick_seed % 11) as i32;
+                drops.push(Item::new(ItemId(154), bone_count)); // Bone
+                drops.push(Item::new(ItemId(28), pot_count));   // Lesser Healing Potion
+                drops.push(Item::new(ItemId(73), 3));           // 3 Gold Coins
+            }
+            // Angry Bones (NPC ID 31): 1-3 Bones (ID 154), 20-50 Copper Coins (ID 71)
+            31 => {
+                let bone_count = 1 + (tick_seed % 3) as i32;
+                let coin_count = 20 + (tick_seed % 31) as i32;
+                drops.push(Item::new(ItemId(154), bone_count));
+                drops.push(Item::new(ItemId(71), coin_count));
+            }
+            // Dark Caster (NPC ID 34): 1-2 Bones, Water Bolt (Item 165, 2% drop)
+            34 => {
+                drops.push(Item::new(ItemId(154), 2));
+                if tick_seed.is_multiple_of(50) {
+                    drops.push(Item::new(ItemId::WATER_BOLT, 1));
+                }
+            }
+            // Cursed Skull (NPC ID 32): 1-2 Bones, 20-40 Copper Coins
+            32 => {
+                drops.push(Item::new(ItemId(154), 1));
+                drops.push(Item::new(ItemId(71), 20 + (tick_seed % 21) as i32));
+            }
+
             _ => {}
         }
         drops
@@ -1180,5 +1479,57 @@ mod tests {
         guide.body.position = WorldPos::new(900.0, 100.0);
         guide.update_ai_with_context(WorldPos::new(100.0, 100.0), false, &world, &registry);
         assert_eq!(guide.body.position.x(), 160.0, "Guide must teleport to home when offscreen at night");
+    }
+
+    #[test]
+    fn test_skeletron_head_spinning_phase_and_stats() {
+        let world = WorldMap::new(20, 20);
+        let registry = TileRegistry::new();
+        let mut skel = Npc::new_skeletron_head(EntityId(100), WorldPos::new(200.0, 100.0));
+
+        assert_eq!(skel.hp, 4400);
+        assert_eq!(skel.defense, 10);
+        assert_eq!(skel.damage, 32);
+        assert!(skel.boss);
+
+        // Hover mode
+        skel.update_ai_with_context(WorldPos::new(200.0, 300.0), false, &world, &registry);
+        assert_eq!(skel.defense, 10);
+        assert_eq!(skel.damage, 32);
+
+        // Force transition to spin attack (ai_state[1] = 1.0)
+        skel.ai_state[1] = 1.0;
+        skel.update_ai_with_context(WorldPos::new(200.0, 300.0), false, &world, &registry);
+        assert_eq!(skel.defense, 0, "Defense must drop to 0 during spin attack");
+        assert_eq!(skel.damage, 64, "Damage must double to 64 during spin attack");
+        assert!(skel.rotation > 0.0, "Skeletron must spin during attack");
+
+        // Test dawn enrage
+        skel.update_ai_with_context(WorldPos::new(200.0, 300.0), true, &world, &registry);
+        assert_eq!(skel.defense, 9999, "Must enrage to 9999 defense at daytime");
+        assert_eq!(skel.damage, 1000, "Must deal 1000 damage at daytime");
+    }
+
+    #[test]
+    fn test_dungeon_guardian_stats_and_speed() {
+        let world = WorldMap::new(20, 20);
+        let registry = TileRegistry::new();
+        let mut guardian = Npc::new_dungeon_guardian(EntityId(101), WorldPos::new(500.0, 500.0));
+
+        assert_eq!(guardian.hp, 1000);
+        assert_eq!(guardian.defense, 9999);
+        assert_eq!(guardian.damage, 9000);
+
+        // Update toward player at (500, 200)
+        guardian.update_ai(WorldPos::new(500.0, 200.0), &world, &registry);
+        assert!(guardian.body.velocity.length() > 10.0, "Guardian must charge at high speed");
+    }
+
+    #[test]
+    fn test_old_man_npc_at_dungeon_entrance() {
+        let old_man = Npc::new_old_man(EntityId(102), WorldPos::new(9695.0, 3336.0));
+        assert!(old_man.friendly);
+        assert!(old_man.town_npc);
+        assert_eq!(old_man.npc_type, NpcId::OLD_MAN);
     }
 }

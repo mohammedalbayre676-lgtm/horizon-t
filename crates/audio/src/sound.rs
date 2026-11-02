@@ -22,6 +22,10 @@ pub enum SoundId {
     Roar = 12,
     SkeletonHit = 13,
     SkeletonKilled = 14,
+    MagicShoot = 15,
+    ManaRestore = 16,
+    SpaceGunShoot = 17,
+    WaterBoltShoot = 18,
 }
 
 #[cfg(windows)]
@@ -84,6 +88,10 @@ impl AudioEngine {
             (SoundId::Roar, "Roar_0.xnb"),
             (SoundId::SkeletonHit, "NPC_Hit_2.xnb"),
             (SoundId::SkeletonKilled, "NPC_Killed_2.xnb"),
+            (SoundId::MagicShoot, "Item_8.xnb"),
+            (SoundId::ManaRestore, "Item_29.xnb"),
+            (SoundId::SpaceGunShoot, "Item_12.xnb"),
+            (SoundId::WaterBoltShoot, "Item_21.xnb"),
         ];
 
         for (id, filename) in sound_mappings {
@@ -138,6 +146,8 @@ mod tests {
             assert!(engine.is_sound_loaded(SoundId::ItemSwing));
             assert!(engine.is_sound_loaded(SoundId::NpcHit));
             assert!(engine.is_sound_loaded(SoundId::NpcKilled));
+            assert!(engine.is_sound_loaded(SoundId::MagicShoot));
+            assert!(engine.is_sound_loaded(SoundId::SpaceGunShoot));
         }
 
         // Test spatial falloff logic

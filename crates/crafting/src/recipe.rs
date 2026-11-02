@@ -11,6 +11,8 @@ pub enum RecipeCategory {
     Armor,
     Blocks,
     Furniture,
+    Magic,
+    Potions,
     Misc,
 }
 
