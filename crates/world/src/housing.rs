@@ -352,7 +352,8 @@ mod tests {
             chair.set_active(true);
             chair.set_type(TileId::CHAIR);
             chair.set_wall(wall);
-            world.set_tile(TilePos::new(origin_x + 3, origin_y + height - 1), chair);
+            let chair_x = (origin_x + 3).min(origin_x + width - 2).max(origin_x + 1);
+            world.set_tile(TilePos::new(chair_x, origin_y + height - 1), chair);
         }
 
         // Table (Table or Work Bench)
@@ -361,7 +362,8 @@ mod tests {
             table.set_active(true);
             table.set_type(TileId::TABLE);
             table.set_wall(wall);
-            world.set_tile(TilePos::new(origin_x + 4, origin_y + height - 1), table);
+            let table_x = (origin_x + 4).min(origin_x + width - 1).max(origin_x + 2);
+            world.set_tile(TilePos::new(table_x, origin_y + height - 1), table);
         }
     }
 

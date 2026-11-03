@@ -1220,12 +1220,10 @@ impl WorldRenderer {
         let py = pos.y as f32 * TILE_SIZE;
         let tile_id = tile.tile_type();
 
-        let (fx, fy) = if is_frame_important(tile.tile_id) {
-            if tile.frame_x >= 0 && tile.frame_y >= 0 {
-                (tile.frame_x, tile.frame_y)
-            } else {
-                (0, 0)
-            }
+        let (fx, fy) = if tile.frame_x >= 0 && tile.frame_y >= 0 {
+            (tile.frame_x, tile.frame_y)
+        } else if is_frame_important(tile.tile_id) {
+            (0, 0)
         } else {
             compute_tile_frame(world, pos.x, pos.y)
         };
@@ -1255,43 +1253,88 @@ impl WorldRenderer {
             base_tint
         };
 
-        // Tree trunk & canopy specialized handling
-        if tile.tile_id == 5 {
-            if let Some(rect) = tile_rect {
-                let tree_uv = rect.sub_uv(fx as i32, fy as i32, 20, 20, atlas_w, atlas_h);
+        // Tree trunk, roots, leafy side branches & canopy specialized handling (Forest, Sakura, Yellow Willow, Ash, Gem)
+        if matches!(tile.tile_id, 5 | 596 | 616 | 634 | 583..=589) {
+            let (branch_sheet, tops_sheet, crown_w, crown_h, crown_stride, crown_dx, crown_dy) =
+                match tile.tile_id {
+                    596 => ("Tree_Branches_29", "Tree_Tops_29", 118, 96, 120, -51.0, -80.0),
+                    616 => ("Tree_Branches_30", "Tree_Tops_30", 118, 96, 120, -51.0, -80.0),
+                    _ => ("Tree_Branches_0", "Tree_Tops_0", 80, 80, 82, -32.0, -64.0),
+                };
+
+            if fy >= 198 && (fx == 44 || fx == 66) {
+                // Leafy side branches live in Tree_Branches_*.xnb (84x126 = 2 cols x 3 rows of 42x42)
+                if let Some(branch_rect) = self.asset_manager.atlas.get(branch_sheet) {
+                    let branch_row = ((fy as i32 - 198) / 22).clamp(0, 2);
+                    let col_x = if fx == 44 { 0 } else { 42 };
+                    let branch_uv =
+                        branch_rect.sub_uv(col_x, branch_row * 42, 40, 40, atlas_w, atlas_h);
+                    // Left branch is in col (trunk_x - 1) with right-end at dx=37 -> draw_x = px - 18.0
+                    // Right branch is in col (trunk_x + 1) with left-end at dx=4 -> draw_x = px - 7.0
+                    let draw_x = if fx == 44 { px - 18.0 } else { px - 7.0 };
+                    self.emit_quad(
+                        Vec2::new(draw_x, py - 12.0),
+                        Vec2::new(40.0, 40.0),
+                        branch_uv,
+                        tint,
+                    );
+                }
+            } else if let Some(rect) = tile_rect {
+                // Trunk, root flares, and bare branches in Tiles_5 / Tiles_596 / Tiles_616.
+                // Top trunk markers (fx == 22, fy >= 198) are blank in the trunk sheet; sample standard bark (0, fy - 198).
+                let (sample_fx, sample_fy) = if fy >= 198 && fx == 22 {
+                    (0, (fy as i32 - 198).max(0))
+                } else {
+                    (fx as i32, fy as i32)
+                };
+                let tree_uv = rect.sub_uv(sample_fx, sample_fy, 20, 20, atlas_w, atlas_h);
                 self.emit_quad(
-                    Vec2::new(px - 2.0, py - 4.0),
+                    Vec2::new(px - 2.0, py),
                     Vec2::new(20.0, 20.0),
                     tree_uv,
                     tint,
                 );
             }
-            // Tree Canopy Foliage Crown: ONLY the main trunk top (fy < 66 and no tree tile above)
-            // Roots (fy == 132) and branches (fy == 198, 220) must not spawn tree tops!
+
+            // Tree Canopy Foliage Crown: render on the top-most trunk tile (fx <= 22 and no tree tile above)
             let has_tree_above = match world.get_tile(TilePos::new(pos.x, pos.y - 1)) {
-                Some(t) => t.is_active() && t.tile_id == 5,
+                Some(t) => t.is_active() && matches!(t.tile_id, 5 | 596 | 616 | 634 | 583..=589),
                 None => false,
             };
-            if !has_tree_above && (fy as i32) < 66 {
-                if let Some(tops_rect) = self.asset_manager.atlas.get("Tree_Tops_0") {
-                    let crown_var = (pos.x.abs() % 3) * 82;
-                    let crown_uv = tops_rect.sub_uv(crown_var, 0, 80, 80, atlas_w, atlas_h);
+            if !has_tree_above && fx <= 22 && ((fy as i32) < 132 || (fy as i32) >= 198) {
+                if let Some(tops_rect) = self.asset_manager.atlas.get(tops_sheet) {
+                    let crown_var = (pos.x.abs() % 3) * crown_stride;
+                    let crown_uv =
+                        tops_rect.sub_uv(crown_var, 0, crown_w, crown_h, atlas_w, atlas_h);
                     self.emit_quad(
-                        Vec2::new(px - 32.0, py - 64.0),
-                        Vec2::new(80.0, 80.0),
+                        Vec2::new(px + crown_dx, py + crown_dy),
+                        Vec2::new(crown_w as f32, crown_h as f32),
                         crown_uv,
-                        [1.0, 1.0, 1.0, 1.0],
+                        tint,
                     );
                 }
             }
             return;
         }
 
+        // Short grass plants & flowers (Tiles_3.xnb has 16x20 cells that root 4px into the grass surface below)
+        if tile.tile_id == 3 {
+            if let Some(rect) = tile_rect {
+                let plant_uv = rect.sub_uv(fx as i32, fy as i32, 16, 20, atlas_w, atlas_h);
+                self.emit_quad(Vec2::new(px, py), Vec2::new(16.0, 20.0), plant_uv, tint);
+                return;
+            }
+        }
+
         let [u0, v0, u1, v1] = uv_rect;
 
         match tile.slope() {
             SlopeType::None => {
-                self.emit_quad(Vec2::new(px, py), Vec2::splat(TILE_SIZE), uv_rect, tint);
+                let draw_y = match tile.tile_id {
+                    73 | 82 | 83 | 84 | 185 | 186 | 187 => py + 2.0,
+                    _ => py,
+                };
+                self.emit_quad(Vec2::new(px, draw_y), Vec2::splat(TILE_SIZE), uv_rect, tint);
             }
 
             SlopeType::HalfBrick => {
@@ -1307,20 +1350,7 @@ impl WorldRenderer {
             }
 
             SlopeType::SlopeDownRight => {
-                // Diagonal hypotenuse from (px, py + 16) to (px + 16, py)
-                self.emit_triangle(
-                    Vec2::new(px + TILE_SIZE, py),
-                    Vec2::new(px + TILE_SIZE, py + TILE_SIZE),
-                    Vec2::new(px, py + TILE_SIZE),
-                    [u1, v0],
-                    [u1, v1],
-                    [u0, v0],
-                    tint,
-                );
-            }
-
-            SlopeType::SlopeDownLeft => {
-                // Diagonal hypotenuse from (px, py) to (px + 16, py + 16)
+                // Solid on Left and Bottom: slopes down from (px, py) to (px + 16, py + 16)
                 self.emit_triangle(
                     Vec2::new(px, py),
                     Vec2::new(px + TILE_SIZE, py + TILE_SIZE),
@@ -1328,6 +1358,19 @@ impl WorldRenderer {
                     [u0, v0],
                     [u1, v0],
                     [u0, v1],
+                    tint,
+                );
+            }
+
+            SlopeType::SlopeDownLeft => {
+                // Solid on Right and Bottom: slopes down from (px + 16, py) to (px, py + 16)
+                self.emit_triangle(
+                    Vec2::new(px + TILE_SIZE, py),
+                    Vec2::new(px + TILE_SIZE, py + TILE_SIZE),
+                    Vec2::new(px, py + TILE_SIZE),
+                    [u1, v0],
+                    [u1, v1],
+                    [u0, v0],
                     tint,
                 );
             }
@@ -1464,43 +1507,79 @@ impl WorldRenderer {
             _ => player_colors::SHIRT,
         };
 
-        let legs_layer_name = legs_armor_tex.unwrap_or("Player_0_7");
-        let legs_col_x = if legs_armor_tex.is_some() { 0 } else { 80 };
+        let legs_layer_name = legs_armor_tex.unwrap_or("Player_0_11");
         let legs_tint = if legs_armor_tex.is_some() {
             [1.0, 1.0, 1.0, 1.0]
         } else {
             player_colors::PANTS
         };
 
-        let head_top_layer = head_armor_tex.unwrap_or("Player_0_11");
+        let head_top_layer = head_armor_tex.unwrap_or("Player_Hair_1");
         let head_top_tint = if head_armor_tex.is_some() {
             [1.0, 1.0, 1.0, 1.0]
         } else {
             player_colors::HAIR
         };
+        let head_top_frame_y = if head_armor_tex.is_some() {
+            frame_y
+        } else if frame_idx >= 6 {
+            (frame_idx - 6) * frame_h
+        } else {
+            0
+        };
 
-        // Terraria player layers drawn back-to-front.
-        let layers: [(&str, [f32; 4], i32); 9] = [
-            ("Player_0_3", player_colors::SKIN, 0),      // Torso skin
-            (legs_layer_name, legs_tint, legs_col_x),    // Pants or Equipped Armor Greaves
-            ("Player_0_8", player_colors::SHOES, 80),    // Shoes (style 1, col 2)
-            ("Player_0_6", shirt_color, 0),              // Shirt / Breastplate
-            ("Player_0_5", player_colors::SKIN, 80),     // Hands (col 2)
-            ("Player_0_0", player_colors::SKIN, 0),      // Head
-            ("Player_0_1", player_colors::EYE_WHITE, 0), // Eye white
-            ("Player_0_2", player_colors::EYE_PUPIL, 0), // Pupil
-            (head_top_layer, head_top_tint, 0),          // Hair or Equipped Armor Helmet
+        // Player_0_3..8 are 360x224 composite sheets (9 cols x 4 rows of 40x56).
+        // Col 0 Row 0 is the upright torso/shirt;
+        // Row 0 Col 2 (80, 0) is the idle arm resting at the player's side;
+        // Row 0 Cols 3..=6 are overhead/forward item swing postures;
+        // Row 1 Col 2 (80, 56) is the raised jump arm; Row 1 Cols 3..=6 are walking arm swing postures.
+        let (arm_col, arm_row): (i32, i32) = if player.item_animation_ticks > 0 {
+            let swing_col = 3 + ((18 - player.item_animation_ticks.clamp(0, 18) as i32) * 3 / 18);
+            (swing_col, 0)
+        } else if is_in_air {
+            (2, 1)
+        } else if is_moving {
+            let walk_col = match ((frame_idx - 6) / 3) % 4 {
+                0 => 3,
+                1 => 4,
+                2 => 5,
+                _ => 6,
+            };
+            (walk_col, 1)
+        } else {
+            (2, 0)
+        };
+        let arm_col_x = arm_col * frame_w;
+        let arm_row_y = arm_row * frame_h;
+
+        // Terraria player layers drawn back-to-front with exact (col_x, row_y) per sheet layout:
+        let layers: [(&str, [f32; 4], i32, i32); 12] = [
+            ("Player_0_10", player_colors::SKIN, 0, frame_y),        // Legs skin (40x1120)
+            (legs_layer_name, legs_tint, 0, frame_y),                // Pants or Armor Greaves (40x1120)
+            ("Player_0_12", player_colors::SHOES, 0, frame_y),       // Shoes (40x1120)
+            ("Player_0_3", player_colors::SKIN, 0, 0),               // Torso skin (360x224, col 0 row 0)
+            ("Player_0_6", shirt_color, 0, 0),                       // Shirt / Breastplate (360x224, col 0 row 0)
+            ("Player_0_4", shirt_color, arm_col_x, arm_row_y),       // Undershirt / Shoulder (360x224)
+            ("Player_0_0", player_colors::SKIN, 0, frame_y),         // Head (40x1120)
+            ("Player_0_1", player_colors::EYE_WHITE, 0, frame_y),    // Eye white (40x1120)
+            ("Player_0_2", player_colors::EYE_PUPIL, 0, frame_y),    // Eye pupil (40x1120)
+            (head_top_layer, head_top_tint, 0, head_top_frame_y),    // Hair (40x784) or Armor Helmet (40x1120)
+            ("Player_0_7", player_colors::SKIN, arm_col_x, arm_row_y), // Front Arm skin (360x224)
+            ("Player_0_5", player_colors::SKIN, arm_col_x, arm_row_y), // Front Hand (360x224)
         ];
 
         let mut rendered_any_layer = false;
 
         let hit_flash = player.immune_time_ticks > 0 && (player.immune_time_ticks % 6 < 3);
 
-        for (layer_name, tint, col_x) in layers {
+        for (layer_name, tint, col_x, row_y) in layers {
+            if layer_name == "Player_0_12" && legs_armor_tex.is_some() {
+                continue;
+            }
             if let Some(rect) = self.asset_manager.atlas.get(layer_name) {
                 let mut uv = rect.sub_uv(
                     col_x,
-                    frame_y,
+                    row_y,
                     frame_w as u32,
                     frame_h as u32,
                     atlas_w,
@@ -1543,11 +1622,11 @@ impl WorldRenderer {
             );
         }
 
-        // Draw held tool / weapon / block
+        // Draw held tool / weapon / block when swinging or holding a torch
         self.emit_held_item(player, render_pos, atlas_w, atlas_h, white_rect);
     }
 
-    /// Renders held tool or weapon in the player's hands with interactive swing arc.
+    /// Renders held tool or weapon in the player's hands during active swing animation or when holding a light source.
     fn emit_held_item(
         &mut self,
         player: &PlayerState,
@@ -1558,12 +1637,17 @@ impl WorldRenderer {
     ) {
         let active_item = player.inventory.active_item();
         if !active_item.is_empty() {
+            let item_id = active_item.id.0 as u16;
+            // In Terraria, tools/weapons are only drawn while actively swinging/using, except held Torches (ID 8).
+            if player.item_animation_ticks == 0 && item_id != 8 {
+                return;
+            }
+
             let px = render_pos.x();
             let py = render_pos.y();
             let is_facing_left = player.direction == Direction::Left;
 
             let white_uv = white_rect.sub_uv(0, 0, 16, 16, atlas_w, atlas_h);
-            let item_id = active_item.id.0 as u16;
 
             let (mut item_uv, item_size) =
                 if let Some(r) = self.asset_manager.get_item_atlas_rect(item_id) {
@@ -1572,15 +1656,6 @@ impl WorldRenderer {
                         Vec2::new(r.width as f32, r.height as f32),
                     )
                 } else {
-                    let col = match item_id {
-                        3505..=3507 => [0.85, 0.55, 0.3, 1.0],
-                        2 => [0.6, 0.4, 0.2, 1.0],
-                        3 => [0.55, 0.55, 0.55, 1.0],
-                        9 => [0.65, 0.45, 0.25, 1.0],
-                        8 => [1.0, 0.9, 0.3, 1.0],
-                        _ => [0.9, 0.9, 0.9, 1.0],
-                    };
-                    let _ = col;
                     (white_uv, Vec2::new(16.0, 16.0))
                 };
 
@@ -1603,7 +1678,7 @@ impl WorldRenderer {
                 )
             } else {
                 let hand_x = if is_facing_left { px - 6.0 } else { px + 14.0 };
-                let hand_y = py + 16.0;
+                let hand_y = py + 14.0;
                 (
                     Vec2::new(hand_x, hand_y),
                     item_size.min(Vec2::new(14.0, 14.0)),
@@ -2467,7 +2542,7 @@ impl WorldRenderer {
         );
     }
 
-    /// Renders crisp 5x7 bitmap text in screen space with a 1px drop shadow.
+    /// Renders crisp 5x7 bitmap text in screen space with a 4-directional Terraria border outline.
     pub fn emit_text(
         &mut self,
         camera: &Camera2D,
@@ -2477,10 +2552,18 @@ impl WorldRenderer {
         color: [f32; 4],
         white_uv: [f32; 4],
     ) {
-        let shadow_color = [0.0, 0.0, 0.0, color[3] * 0.85];
-        for (pass_offset, pass_color) in [(scale, shadow_color), (0.0, color)] {
-            let mut cursor_x = screen_pos.x + pass_offset;
-            let base_y = screen_pos.y + pass_offset;
+        let shadow_color = [0.0, 0.0, 0.0, color[3] * 0.92];
+        let passes = [
+            ((-scale, 0.0), shadow_color),
+            ((scale, 0.0), shadow_color),
+            ((0.0, -scale), shadow_color),
+            ((0.0, scale), shadow_color),
+            ((scale, scale), shadow_color),
+            ((0.0, 0.0), color),
+        ];
+        for ((ox, oy), pass_color) in passes {
+            let mut cursor_x = screen_pos.x + ox;
+            let base_y = screen_pos.y + oy;
             for ch in text.chars() {
                 if ch == ' ' {
                     cursor_x += 4.0 * scale;

@@ -120,19 +120,26 @@ impl Tile {
             self.tile_id,
             3   // Plants / weeds / flowers
             | 4 // Torches
-            | 5 // Trees (decorative trunk & foliage)
+            | 5 | 72 | 323 | 583..=589 | 596 | 616 | 634 // All Tree types (Forest, Mushroom, Palm, Gem, Sakura, Willow, Ash)
+            | 11 // Open Door
+            | 12 // Heart Crystal
             | 13 // Bottles / alchemy
+            | 14 | 15 | 16 | 17 | 18 // Tables, Chairs, Anvils, Furnaces, Work Benches
             | 20 // Saplings
-            | 24 // Cobweb
+            | 21 | 467 // Chests
+            | 24 // Corrupt plants
+            | 26 // Demon / Crimson Altar
+            | 27 // Sunflower
             | 28 // Pots
-            | 31 // Shadow Orb
-            | 33 | 34 | 35 | 36 // Chandeliers, Lanterns
-            | 42 // Hanging Lanterns
-            | 73 // Tall plants
-            | 82 | 83 | 84 // Herbs
-            | 167 // Ambient foliage
-            | 185 // Small ambient rocks & debris
-            | 187 // Stalactites & decorative foliage
+            | 31 // Shadow Orb / Crimson Heart
+            | 32 | 51 | 52 | 61 | 62 | 71 | 73 | 74 | 80 | 82 | 83 | 84 // Vines, Cobwebs, Tall plants, Cactus, Herbs
+            | 33 | 34 | 35 | 36 | 42 | 49 | 50 // Candles, Chandeliers, Lanterns, Books
+            | 77 | 79 | 81 | 85..=106 | 135..=138 | 141 // Furniture, Statues, Banners, Traps/Switches
+            | 165 | 167 | 178 | 184 | 185 | 186 | 187 // Stalactites, Ambient rocks, bushes & piles
+            | 215 | 219 | 227 | 231 | 233 | 237 | 240..=246 // Campfires, Dye plants, Jungle plants, Trophies/Paintings
+            | 324 | 349 | 354 | 355 | 373..=377 | 382 // Beach shells, Statues, Water drips, Vines
+            | 443 | 444 | 461 | 469 | 484 | 485 | 488 | 506 // Geysers, Bee hives, Rolling cacti, Potted plants
+            | 518 | 519 | 528..=530 | 549 | 571 | 637 // Lily pads, Cattails, Oasis plants, Bamboo
         )
     }
 

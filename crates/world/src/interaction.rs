@@ -1,7 +1,7 @@
 //! Interactive block mining, hardness tables, tile damage accumulation, and placement rules.
 
 use crate::tile::Tile;
-use crate::tile_framing::compute_tile_frame;
+use crate::tile_framing::{compute_tile_frame, is_frame_important};
 use crate::world_map::WorldMap;
 use glam::Vec2;
 use serde::{Deserialize, Serialize};
@@ -94,7 +94,7 @@ impl TileInteractionManager {
         };
 
         let tile_id = tile.tile_id;
-        let is_tree = tile_id == 5;
+        let is_tree = is_tree_tile(tile_id);
 
         // Tree requires axe power; standard blocks require pickaxe power
         let effective_power = if is_tree {
@@ -102,8 +102,8 @@ impl TileInteractionManager {
                 return None;
             }
             axe_power
-        } else if tile_id == 4 || tile_id == 3 || tile_id == 28 {
-            // Torches, plants, and pots break in 1 hit
+        } else if matches!(tile_id, 3 | 4 | 28 | 73 | 82 | 83 | 84 | 185 | 186 | 187) {
+            // Torches, plants, bushes, herbs, ambient rocks, and pots break in 1 hit
             100
         } else {
             let min_power = get_min_pickaxe_power(tile_id);
@@ -131,44 +131,35 @@ impl TileInteractionManager {
             empty_tile.frame_y = -1;
             world.set_tile(pos, empty_tile);
 
+            // Clear all sibling tiles if this is a multi-tile furniture/ambient object
+            clear_multitile_object(world, pos, tile);
+
             // Re-frame adjacent neighbor tiles
             update_neighbor_frames(world, pos.x, pos.y);
 
-            // Cascade upward if a tree trunk (Tile 5) or the ground supporting a tree was broken
+            // Cascade full tree if a tree tile (Tile 5) or the ground supporting a tree was broken
             let mut extra_wood = 0;
-            let mut check_y = pos.y - 1;
-            while check_y >= 0 {
-                let above_pos = TilePos::new(pos.x, check_y);
+            if is_tree {
+                extra_wood += fell_tree_at(world, pos);
+            } else {
+                let above_pos = TilePos::new(pos.x, pos.y - 1);
                 if let Some(above_tile) = world.get_tile(above_pos) {
-                    if above_tile.is_active() && above_tile.tile_id == 5 {
-                        let mut cleared = above_tile;
-                        cleared.set_active(false);
-                        cleared.tile_id = 0;
-                        cleared.frame_x = -1;
-                        cleared.frame_y = -1;
-                        world.set_tile(above_pos, cleared);
-                        extra_wood += 2;
-                        // Also clear left/right tree branches or roots attached to this trunk tile
-                        for branch_dx in [-1, 1] {
-                            let bpos = TilePos::new(pos.x + branch_dx, check_y);
-                            if let Some(btile) = world.get_tile(bpos) {
-                                if btile.is_active() && btile.tile_id == 5 {
-                                    let mut bcleared = btile;
-                                    bcleared.set_active(false);
-                                    bcleared.tile_id = 0;
-                                    bcleared.frame_x = -1;
-                                    bcleared.frame_y = -1;
-                                    world.set_tile(bpos, bcleared);
-                                    extra_wood += 1;
-                                }
-                            }
+                    if above_tile.is_active() {
+                        if is_tree_tile(above_tile.tile_id) {
+                            extra_wood += fell_tree_at(world, above_pos);
+                        } else if matches!(
+                            above_tile.tile_id,
+                            3 | 20 | 27 | 28 | 73 | 82 | 83 | 84 | 185 | 186 | 187
+                        ) {
+                            let mut cleared = above_tile;
+                            cleared.set_active(false);
+                            cleared.tile_id = 0;
+                            cleared.frame_x = -1;
+                            cleared.frame_y = -1;
+                            world.set_tile(above_pos, cleared);
+                            clear_multitile_object(world, above_pos, above_tile);
                         }
-                        check_y -= 1;
-                    } else {
-                        break;
                     }
-                } else {
-                    break;
                 }
             }
 
@@ -387,11 +378,125 @@ fn update_neighbor_frames(world: &WorldMap, x: i32, y: i32) {
     for (nx, ny) in neighbors {
         let npos = TilePos::new(nx, ny);
         if let Some(mut ntile) = world.get_tile(npos) {
-            if ntile.is_active() {
+            if ntile.is_active() && !is_frame_important(ntile.tile_id) {
                 let (nfx, nfy) = compute_tile_frame(world, nx, ny);
                 ntile.frame_x = nfx;
                 ntile.frame_y = nfy;
                 world.set_tile(npos, ntile);
+            }
+        }
+    }
+}
+
+#[inline]
+pub fn is_tree_tile(tile_id: u16) -> bool {
+    matches!(tile_id, 5 | 72 | 323 | 583..=589 | 596 | 616 | 634)
+}
+
+/// Fells an entire tree connected to `start_pos` (all trunk, branch, root, and canopy tiles)
+/// and returns the bonus wood count from cleared tree segments.
+fn fell_tree_at(world: &WorldMap, start_pos: TilePos) -> i32 {
+    let mut trunk_x = start_pos.x;
+    for candidate_x in [start_pos.x, start_pos.x - 1, start_pos.x + 1] {
+        let above = world
+            .get_tile(TilePos::new(candidate_x, start_pos.y - 1))
+            .map(|t| t.is_active() && is_tree_tile(t.tile_id))
+            .unwrap_or(false);
+        let below = world
+            .get_tile(TilePos::new(candidate_x, start_pos.y + 1))
+            .map(|t| t.is_active() && is_tree_tile(t.tile_id))
+            .unwrap_or(false);
+        if above || below {
+            trunk_x = candidate_x;
+            break;
+        }
+    }
+
+    let mut extra_wood = 0;
+
+    // 1. Clear all connected tree trunk/branch/crown tiles upward from start_pos.y
+    let mut cy = start_pos.y;
+    while cy >= 0 {
+        let mut any_in_row = false;
+        for tx in (trunk_x - 1)..=(trunk_x + 1) {
+            let tpos = TilePos::new(tx, cy);
+            if let Some(mut t) = world.get_tile(tpos) {
+                if t.is_active() && is_tree_tile(t.tile_id) {
+                    any_in_row = true;
+                    if tpos != start_pos {
+                        t.set_active(false);
+                        t.tile_id = 0;
+                        t.frame_x = 0;
+                        t.frame_y = 0;
+                        world.set_tile(tpos, t);
+                        extra_wood += 2;
+                    }
+                }
+            }
+        }
+        if !any_in_row && cy < start_pos.y {
+            break;
+        }
+        cy -= 1;
+    }
+
+    // 2. Also clear attached side root flare tiles at start_pos.y and downward
+    let mut ry = start_pos.y + 1;
+    while ry <= start_pos.y + 3 {
+        let mut any_in_row = false;
+        for tx in (trunk_x - 1)..=(trunk_x + 1) {
+            let tpos = TilePos::new(tx, ry);
+            if let Some(mut t) = world.get_tile(tpos) {
+                if t.is_active() && is_tree_tile(t.tile_id) && tx != trunk_x {
+                    // Side root flare attached to the trunk
+                    t.set_active(false);
+                    t.tile_id = 0;
+                    t.frame_x = 0;
+                    t.frame_y = 0;
+                    world.set_tile(tpos, t);
+                    extra_wood += 1;
+                    any_in_row = true;
+                }
+            }
+        }
+        if !any_in_row {
+            break;
+        }
+        ry += 1;
+    }
+
+    extra_wood
+}
+
+/// Clears all sibling sub-tiles of a multi-tile furniture/ambient object when one sub-tile is broken.
+fn clear_multitile_object(world: &WorldMap, pos: TilePos, tile: Tile) {
+    let fx = tile.frame_x.max(0) as i32;
+    let fy = tile.frame_y.max(0) as i32;
+    let (w, h, col, row) = match tile.tile_id {
+        10 => (1, 3, 0, (fy / 18) % 3),
+        11 => (2, 3, (fx / 18) % 2, (fy / 18) % 3),
+        15 => (1, 2, 0, (fy / 18) % 2),
+        16 | 18 => (2, 1, (fx / 18) % 2, 0),
+        12 | 21 | 28 | 185 => (2, 2, (fx / 18) % 2, (fy / 18) % 2),
+        14 | 186 | 187 => (3, 2, (fx / 18) % 3, (fy / 18) % 2),
+        _ => return,
+    };
+    let origin_x = pos.x - col;
+    let origin_y = pos.y - row;
+    for dy in 0..h {
+        for dx in 0..w {
+            let sub_pos = TilePos::new(origin_x + dx, origin_y + dy);
+            if sub_pos == pos {
+                continue;
+            }
+            if let Some(mut sub_tile) = world.get_tile(sub_pos) {
+                if sub_tile.is_active() && sub_tile.tile_id == tile.tile_id {
+                    sub_tile.set_active(false);
+                    sub_tile.tile_id = 0;
+                    sub_tile.frame_x = 0;
+                    sub_tile.frame_y = 0;
+                    world.set_tile(sub_pos, sub_tile);
+                }
             }
         }
     }
@@ -403,9 +508,9 @@ pub fn get_tile_hardness(tile_id: u16) -> f32 {
         0 => 1.0,       // Dirt: 100 hits
         1 => 1.5,       // Stone: 150 hits
         2 => 1.0,       // Grass
-        3 => 0.0,       // Plants: instant
+        3 | 73 | 82 | 83 | 84 | 185 | 186 | 187 => 0.0, // Plants & ambient bushes: instant
         4 => 0.0,       // Torches: instant
-        5 => 1.0,       // Trees: 100 axe hits
+        5 | 72 | 323 | 583..=589 | 596 | 616 | 634 => 1.0, // All Trees: 100 axe hits
         6 => 1.5,       // Iron Ore
         7 => 1.2,       // Copper Ore
         8 => 2.0,       // Gold Ore
@@ -413,6 +518,7 @@ pub fn get_tile_hardness(tile_id: u16) -> f32 {
         10 | 11 => 1.0, // Doors
         18 => 1.0,      // Work Bench
         19 => 0.5,      // Platform
+        28 => 0.0,      // Pots: instant
         30 => 1.0,      // Wood tile
         _ => 1.0,
     }
@@ -424,7 +530,7 @@ pub fn get_tile_drop(tile_id: u16) -> Option<(ItemId, i32)> {
         0 | 2 => Some((ItemId::DIRT_BLOCK, 1)), // Dirt & Grass drop Dirt Block
         1 => Some((ItemId::STONE_BLOCK, 1)),    // Stone drops Stone Block
         4 => Some((ItemId::TORCH, 1)),          // Torch
-        5 => Some((ItemId::WOOD, 2)),           // Trees drop Wood
+        5 | 72 | 323 | 583..=589 | 596 | 616 | 634 => Some((ItemId::WOOD, 2)), // All Trees drop Wood
         6 => Some((ItemId::new(11), 1)),        // Iron Ore
         7 => Some((ItemId::new(12), 1)),        // Copper Ore
         8 => Some((ItemId::new(13), 1)),        // Gold Ore

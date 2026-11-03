@@ -133,6 +133,9 @@ impl TextureAtlas {
 
     /// Allocates and copies a texture into the atlas using Best Area Fit Guillotine split.
     pub fn insert(&mut self, name: &str, texture: &RgbaTexture) -> Result<AtlasRect, AtlasError> {
+        if let Some(&existing) = self.entries.get(name) {
+            return Ok(existing);
+        }
         let pad = 2; // 2px gutter to prevent texture bleeding during filtering
         let req_w = texture.width + pad;
         let req_h = texture.height + pad;

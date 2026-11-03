@@ -28,118 +28,41 @@ pub fn compute_tile_frame(world: &WorldMap, x: i32, y: i32) -> (i16, i16) {
     // Hash for deterministic visual variation [0..2]
     let var = ((x.wrapping_mul(17) ^ y.wrapping_mul(31)).abs() % 3) as i16;
 
-    let fx;
-    let fy;
-
     match (up, down, left, right) {
-        // Fully enclosed center (check diagonals for inner corner cutouts)
-        (true, true, true, true) => {
-            let ul = is_solid_and_merges(world, x - 1, y - 1, my_id);
-            let ur = is_solid_and_merges(world, x + 1, y - 1, my_id);
-            let dl = is_solid_and_merges(world, x - 1, y + 1, my_id);
-            let dr = is_solid_and_merges(world, x + 1, y + 1, my_id);
-
-            if !dr {
-                fx = 18 * 6; // Inner corner bottom-right
-                fy = 18 * 3;
-            } else if !dl {
-                fx = 18 * 7; // Inner corner bottom-left
-                fy = 18 * 3;
-            } else if !ur {
-                fx = 18 * 6; // Inner corner top-right
-                fy = 18 * 4;
-            } else if !ul {
-                fx = 18 * 7; // Inner corner top-left
-                fy = 18 * 4;
-            } else {
-                // Enclosed center with 3 variations (columns 1, 2, 3)
-                fx = 18 * (1 + var);
-                fy = 18;
-            }
-        }
+        // Fully enclosed center (100% opaque interior with 3 variations: columns 1, 2, 3)
+        (true, true, true, true) => (18 * (1 + var), 18),
 
         // Top surface edge (sky/air above)
-        (false, true, true, true) => {
-            fx = 18 * (1 + var);
-            fy = 0;
-        }
+        (false, true, true, true) => (18 * (1 + var), 0),
 
         // Bottom edge (air below)
-        (true, false, true, true) => {
-            fx = 18 * (1 + var);
-            fy = 36;
-        }
+        (true, false, true, true) => (18 * (1 + var), 36),
 
-        // Left edge (air to the left)
-        (true, true, false, true) => {
-            fx = 0;
-            fy = 18 * (1 + var);
-        }
+        // Left edge (air to the left) — column 0, row 1
+        (true, true, false, true) => (0, 18),
 
-        // Right edge (air to the right)
-        (true, true, true, false) => {
-            fx = 36;
-            fy = 18 * (1 + var);
-        }
+        // Right edge (air to the right) — column 4 (fx = 72), row 1
+        (true, true, true, false) => (72, 18),
 
-        // Outer Corners
-        (false, true, false, true) => {
-            // Top-Left corner
-            fx = 0;
-            fy = 0;
-        }
-        (false, true, true, false) => {
-            // Top-Right corner
-            fx = 36;
-            fy = 0;
-        }
-        (true, false, false, true) => {
-            // Bottom-Left corner
-            fx = 0;
-            fy = 36;
-        }
-        (true, false, true, false) => {
-            // Bottom-Right corner
-            fx = 36;
-            fy = 36;
-        }
+        // Outer Corners (5x3 core block: col 0 is left, cols 1..3 are center, col 4 is right)
+        (false, true, false, true) => (0, 0),
+        (false, true, true, false) => (72, 0),
+        (true, false, false, true) => (0, 36),
+        (true, false, true, false) => (72, 36),
 
-        // Vertical 1-block thin pillar
-        (false, true, false, false) => {
-            fx = 54;
-            fy = 0;
-        }
-        (true, true, false, false) => {
-            fx = 54;
-            fy = 18;
-        }
-        (true, false, false, false) => {
-            fx = 54;
-            fy = 36;
-        }
+        // Vertical 1-block thin pillar (column 5: fx = 90)
+        (false, true, false, false) => (90, 0),
+        (true, true, false, false) => (90, 18),
+        (true, false, false, false) => (90, 36),
 
-        // Horizontal 1-block thin strip
-        (false, false, false, true) => {
-            fx = 0;
-            fy = 54;
-        }
-        (false, false, true, true) => {
-            fx = 18;
-            fy = 54;
-        }
-        (false, false, true, false) => {
-            fx = 36;
-            fy = 54;
-        }
+        // Horizontal 1-block thin strip (row 4: fy = 72, cols 6..8: fx = 108, 126, 144)
+        (false, false, false, true) => (108, 72),
+        (false, false, true, true) => (126, 72),
+        (false, false, true, false) => (144, 72),
 
         // Completely isolated single block
-        (false, false, false, false) => {
-            fx = 162;
-            fy = 54;
-        }
+        (false, false, false, false) => (162, 54),
     }
-
-    (fx, fy)
 }
 
 /// Checks whether neighbor tile at (x, y) is solid and should merge with this tile type.
@@ -170,37 +93,29 @@ pub fn is_frame_important(tile_id: u16) -> bool {
         tile_id,
         3   // Plants
         | 4 // Torches
-        | 5 // Trees
+        | 5 | 72 | 323 | 583..=589 | 596 | 616 | 634 // All Tree types
         | 10 | 11 // Doors
         | 12 // Heart Crystal
         | 13 // Bottles / alchemy
         | 14 | 15 | 16 | 17 | 18 // Furniture: Tables, Chairs, Anvils, Furnaces, Workbenches
         | 19 // Platforms
         | 20 // Saplings
-        | 21 // Chests
-        | 24 // Cobweb
+        | 21 | 467 // Chests
+        | 24 // Corrupt Plants
         | 26 // Demon Altar
         | 27 // Sunflower
         | 28 // Pots
         | 29 // Piggy Bank
         | 31 // Shadow Orb
-        | 33 | 34 | 35 | 36 // Chandeliers, Lanterns
-        | 42 // Lanterns
+        | 33 | 34 | 35 | 36 | 42 | 49 | 50 // Candles, Chandeliers, Lanterns, Books
         | 55 // Sign
-        | 61 // Jungle Plants
-        | 71 // Glowing Mushroom
-        | 72 // Giant Mushroom
-        | 73 // Tall Plants
-        | 74 // Jungle Tall Plants
-        | 78 // Clay Pot
-        | 79 // Beds
-        | 82 | 83 | 84 // Herbs
-        | 85 // Tombstone
-        | 105 // Statues
-        | 165 // Ambient Stalactites
-        | 185 // Small ambient rocks & debris
-        | 186 // Large ambient piles
-        | 187 // Stalactites & decorative foliage
+        | 61 | 71 | 73 | 74 // Jungle / Mushroom / Tall Plants
+        | 77 | 78 | 79 | 81 | 82 | 83 | 84 | 85..=106 // Herbs, Statues, Furniture, Banners
+        | 135..=138 | 141 // Pressure plates, Switches, Traps, Explosives
+        | 165 | 178 | 184 | 185 | 186 | 187 // Stalactites, Gems, Ambient rocks & foliage
+        | 215 | 219 | 227 | 231 | 233 | 237 | 240..=246 // Campfires, Dye plants, Jungle plants, Paintings
+        | 324 | 349 | 354 | 355 | 373..=377 | 411 | 443 | 444 | 461 | 469 | 484 | 485 | 488 | 506
+        | 518 | 519 | 529 | 530 | 549 | 571 | 637 | 656 | 664 | 711..=716 | 751 | 752
     )
 }
 
@@ -236,9 +151,9 @@ mod tests {
         let (tlx, tly) = compute_tile_frame(&world, 1, 1);
         assert_eq!((tlx, tly), (0, 0), "Top-left corner must be (0, 0)");
 
-        // Bottom-right corner tile at (3, 3): should be (36, 36)
+        // Bottom-right corner tile at (3, 3): should be (72, 36)
         let (brx, bry) = compute_tile_frame(&world, 3, 3);
-        assert_eq!((brx, bry), (36, 36), "Bottom-right corner must be (36, 36)");
+        assert_eq!((brx, bry), (72, 36), "Bottom-right corner must be (72, 36)");
     }
 
     #[test]

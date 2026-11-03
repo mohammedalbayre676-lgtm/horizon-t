@@ -1589,6 +1589,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             None
         }
     });
+    let screenshot_spawn_path = args.windows(2).find_map(|w| {
+        if w[0] == "--screenshot-spawn" {
+            Some(w[1].clone())
+        } else {
+            None
+        }
+    });
 
     let default_world_dir = format!(
         "{}\\Documents\\My Games\\Terraria\\Worlds",
@@ -1770,6 +1777,72 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut camera = Camera2D::new(Vec2::new(initial_width as f32, initial_height as f32));
     camera.set_zoom(2.0); // 2.0x standard Terraria 1080p zoom
     camera.position = state.player.body.position;
+
+    // Daytime Spawn Screenshot Capture Mode
+    if let Some(ref path) = screenshot_spawn_path {
+        tracing::info!("Stepping 60 ticks at natural world spawn to settle simulation...");
+        // Position at x=2160 (showing the exact area from the user's screenshot including Forest Trees at 2146/2150/2170 and the Sakura Tree at 2175)
+        state.player.body.position = WorldPos::new(2160.0 * TILE_SIZE, 285.0 * TILE_SIZE);
+        state.player_interp = RenderInterpolated::new(state.player.body.position);
+        let mut game_time = GameTime::new();
+        let default_input = PlayerInput {
+            move_axis: 0.0,
+            jump: false,
+            down: false,
+        };
+        let mut dummy_input_state = InputState::default();
+
+        for _ in 0..60 {
+            game_time.step_simulated_frame(FIXED_DELTA_TIME, |tick| {
+                state.tick(tick, &default_input, &mut dummy_input_state, &camera);
+            });
+        }
+        camera.position = state.player.body.position;
+        let player_tile = state.player.body.position.to_tile_pos();
+        state.light_map.min_tile = TilePos::new(player_tile.x - 60, player_tile.y - 45);
+        state.light_propagator.compute_lighting(
+            &state.world,
+            &state.tile_registry,
+            &mut state.light_map,
+        );
+
+        let render_options = WorldRenderOptions {
+            light_map: Some(&state.light_map),
+            entities: Some(&state.entities),
+            cursor_highlight: None,
+            show_hud: true,
+            show_crafting: false,
+            open_chest: None,
+            active_npc_dialogue: None,
+            shop_items: None,
+            housing_query: None,
+            ambient_tint: [1.0, 1.0, 1.0, 1.0],
+            is_daytime: true,
+        };
+
+        if let Ok(rgba) = renderer.render_to_rgba(
+            &state.world,
+            &state.tile_registry,
+            &camera,
+            &state.player,
+            state.player.body.position,
+            initial_width,
+            initial_height,
+            &render_options,
+        ) {
+            let _ = image::save_buffer(
+                path,
+                &rgba,
+                initial_width,
+                initial_height,
+                image::ExtendedColorType::Rgba8,
+            );
+            tracing::info!("Saved daytime spawn screenshot to: {}", path);
+        }
+        if screenshot_path.is_none() {
+            return Ok(());
+        }
+    }
 
     // Screenshot Capture Mode
     if let Some(ref path) = screenshot_path {

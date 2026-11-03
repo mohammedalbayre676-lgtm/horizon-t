@@ -57,8 +57,6 @@ impl AssetManager {
             (9, "Tiles_9"),     // Silver Ore
             (10, "Tiles_10"),   // Closed Door
             (11, "Tiles_11"),   // Open Door
-            (10, "Tiles_10"),   // Closed Door
-            (11, "Tiles_11"),   // Open Door
             (12, "Tiles_12"),   // Heart Crystal
             (14, "Tiles_14"),   // Tables
             (15, "Tiles_15"),   // Chairs
@@ -76,14 +74,21 @@ impl AssetManager {
             (60, "Tiles_60"),   // Jungle Grass
             (70, "Tiles_70"),   // Mushroom Grass
             (73, "Tiles_73"),   // Tall Plants
-            (82, "Tiles_82"),   // Herbs
+            (82, "Tiles_82"),   // Herbs (Immature)
+            (83, "Tiles_83"),   // Herbs (Mature)
+            (84, "Tiles_84"),   // Herbs (Blooming)
             (167, "Tiles_167"), // Cobweb / Ambient
             (185, "Tiles_185"), // Ambient Rocks
+            (186, "Tiles_186"), // Ambient Large Piles
             (187, "Tiles_187"), // Foliage & Stalagmites
             (41, "Tiles_41"),   // Blue Dungeon Brick
             (43, "Tiles_43"),   // Green Dungeon Brick
             (44, "Tiles_44"),   // Pink Dungeon Brick
             (48, "Tiles_48"),   // Spikes
+            (323, "Tiles_323"), // Palm Tree
+            (596, "Tiles_596"), // Sakura Tree (VanityTreeSakura)
+            (616, "Tiles_616"), // Yellow Willow Tree (VanityTreeYellowWillow)
+            (634, "Tiles_634"), // Ash Tree
         ];
 
         for (tile_id, name) in essential_tiles {
@@ -123,19 +128,30 @@ impl AssetManager {
             }
         }
 
-        // Tree tops & branches
-        for name in &["Tree_Tops_0", "Tree_Branches_0"] {
+        // Tree tops & branches (Forest, Sakura, Yellow Willow, Palm)
+        for name in &[
+            "Tree_Tops_0",
+            "Tree_Branches_0",
+            "Tree_Tops_15",
+            "Tree_Tops_29",
+            "Tree_Branches_29",
+            "Tree_Tops_30",
+            "Tree_Branches_30",
+        ] {
             if let Ok(tex) = self.load_xnb_texture(name) {
                 let _ = self.atlas.insert(name, &tex);
             }
         }
 
-        // Player composite layers (0 to 12)
+        // Player composite layers (0 to 12) and default Hair 1
         for layer in 0..=12 {
             let name = format!("Player_0_{}", layer);
             if let Ok(tex) = self.load_xnb_texture(&name) {
                 let _ = self.atlas.insert(&name, &tex);
             }
+        }
+        if let Ok(tex) = self.load_xnb_texture("Player_Hair_1") {
+            let _ = self.atlas.insert("Player_Hair_1", &tex);
         }
 
         // Essential NPC sprites
