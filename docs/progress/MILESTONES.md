@@ -1,34 +1,24 @@
-# Project Milestones
+# Project Horizon-T (Terraria-Rust) — Milestone Roadmap
 
-- [ ] **Milestone 0: Environment and Architecture** (In Progress)
-  - Verify environment, tools, and Terraria reference.
-  - Define 20 subagent roles; activate initial four.
-  - Create Cargo workspace with core shared traits.
-  - Successful native Rust compilation.
-- [ ] **Milestone 1: World Format Compatibility**
-  - Read-only `.wld` parser (Terraria 1.4+ / version 279+).
-  - Unpack headers, tile arrays with RLE encoding, chests, and signs.
-  - Unit and integration tests against real and synthetic `.wld` fixtures.
-- [ ] **Milestone 2: Playable Rust World Renderer**
-  - Native window & GPU tile renderer (`wgpu`).
-  - Render parsed world data with camera navigation.
-  - Controllable player entity with gravity and tile collisions.
-  - Mining and tile placement in memory.
-- [ ] **Milestone 3: Items and Core Gameplay**
-  - 50-slot inventory, hotbar selection, item drops, and stacking.
-  - Proximity crafting evaluation.
-  - Local save/load state.
-- [ ] **Milestone 4: Enemies and Combat**
-  - Entity simulation loop and enemy spawning.
-  - AI state machines (fighter, flyer, worm).
-  - Damage calculation, knockback, and i-frames.
-- [ ] **Milestone 5: World Simulation**
-  - Cellular automaton RGB lighting.
-  - Fluid simulation (water, lava, honey).
-  - Day/night cycle and biome checks.
-- [ ] **Milestone 6: Expanded Compatibility**
-  - Advanced items, weapons, town NPCs, bosses.
-- [ ] **Milestone 7: Multiplayer**
-  - Server-authoritative networking and delta compression.
-- [ ] **Milestone 8: Optimization & Public Release**
-  - Benchmarks, frame-time optimization, alpha release packaging.
+## Completed & Verified Milestones (Milestones 0 – 9)
+
+- [x] **Milestone 0: Environment, Clean-Room Reference Analysis & 16-Crate Workspace**
+- [x] **Milestone 1: `.wld` Binary World Parser (v279+) & `.xnb` LZX Asset Decoder**
+- [x] **Milestone 2: `wgpu` 2D Batch Renderer, Camera, Parallax Sky & Player Physics**
+- [x] **Milestone 3: Interactive Sandbox (Mining, Placement, Inventory, Crafting, Lighting & Safe Save)**
+- [x] **Milestone 4: Surface Enemies, Melee Combat, Knockback, I-Frames & `.xwb` Audio**
+- [x] **Milestone 5: Liquid Cellular Automata (Water/Lava/Honey/Shimmer), Flying Enemies & Ranged Projectiles**
+- [x] **Milestone 6: Eye of Cthulhu Boss, Armor, Accessories & 40-Slot Chest Storage**
+- [x] **Milestone 7: Underground Exploration, Grappling Hooks, Multi-Segment Giant Worms & Cavern Enemies**
+- [x] **Milestone 8: Town NPCs, Flood-Fill Housing Validation, Shops, 1.4.5 Happiness Economy & Biomes**
+- [x] **Milestone 9: Magic, Mana Architecture, Armor Set Bonuses, Skeletron & Dungeon Progression**
+
+## Remaining / Upcoming Milestones (Milestones 10 – 16)
+
+- [ ] **Milestone 10: Evil Biomes (Corruption & Crimson), Shadow Orbs / Crimson Hearts, Meteorite & Evil Bosses (Eater of Worlds & Brain of Cthulhu)**
+- [ ] **Milestone 11: Jungle, Queen Bee, King Slime, Deerclops & Pre-Hardmode Invasions (Blood Moon & Goblin Army)**
+- [ ] **Milestone 12: The Underworld, Hellstone, Wall of Flesh & Hardmode World Transformation**
+- [ ] **Milestone 13: Wiring, Traps, Actuators, Minecarts, Mounts & Fishing**
+- [ ] **Milestone 14: Native `.plr` Player Binary Save/Load & Seed-Based Procedural World Generation (`WorldGen`)**
+- [ ] **Milestone 15: Full Hardmode Progression (Wings, Mechanical Bosses, Plantera, Golem, Cultist & Moon Lord)**
+- [ ] **Milestone 16: Full Horizon-Style TCP Multiplayer Server/Client Protocol & Multithreaded Optimization**

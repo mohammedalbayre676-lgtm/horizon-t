@@ -1,14 +1,97 @@
 # CODEX.md — Terraria-Rust (Project Horizon-T) Master Technical Reference & Source Map
 
-## 1. Project Identity & Core Goal
+## 1. Project Identity, Core Goal & The "Project Horizon" Philosophy
 
-**Terraria-Rust (Project Horizon-T)** is a 100% standalone, clean-room **Rust** reimplementation of **Terraria v1.4.5.0** (`.wld` format version 279+, build 1481), inspired by the *Horizon* project's approach to Minecraft.
+**Terraria-Rust (Project Horizon-T)** is a 100% standalone, clean-room **Rust** reimplementation of **Terraria v1.4.5.0** (`.wld` format version 279+, build 1481).
 
-### Core Objectives
-1. **Native Rust Engine (Zero C#/.NET/FNA Runtime):** Runs natively via `wgpu` (GPU rendering), `winit` (windowing/input), `cpal` (low-latency audio output), and `rayon` (parallelism).
-2. **Direct Original Asset Loading (Zero Pre-Conversion):** Decodes retail Terraria `.xnb` (XNA LZX-compressed textures/sprites) and `.xwb` (XACT WaveBank audio) directly from the original installation at runtime.
-3. **Authentic `.wld` v279+ World Compatibility:** Reads real Terraria `.wld` binary world files (headers, RLE-compressed tiles, slopes, liquids, chests, signs, Town NPCs) and saves changes safely to a Rust-owned `.wld` file (`HorizonWorld_rust.wld`) with `.bak` atomic backups.
-4. **1:1 Gameplay & Simulation Fidelity:** Replicates Terraria's 60 TPS fixed-timestep physics, step-up & slope collision, tile/wall auto-framing, cellular-automata liquids (Water, Lava, Honey, Shimmer), RGB tile lighting, combat/defense/knockback formulas, mana & magic weapons, armor set bonuses, accessories, grappling hooks, Town NPC housing & happiness economy, and multi-phase bosses (*Eye of Cthulhu* and *Skeletron*).
+### How Project Horizon-T Parallels "Project Horizon" (Minecraft in Rust)
+Yes — the project's exact philosophical and architectural model is **Project Horizon** (the high-performance Rust reimplementation of Minecraft), applied to **Terraria**:
+
+| Principle | Project Horizon (Minecraft) | Project Horizon-T (Terraria-Rust) |
+| :--- | :--- | :--- |
+| **Runtime Replacement** | Replaces heavy JVM/Java runtime with native Rust | Replaces C# / .NET / XNA / FNA runtime with native Rust (`wgpu` + `winit` + `cpal` + `rayon`) |
+| **Zero Proprietary Redistribution** | Uses official client assets / data definitions | Directly loads unmodified `.xnb` (LZX textures/fonts) and `.xwb` (XACT audio) from the user's retail Terraria install at runtime |
+| **Binary Save Compatibility** | Reads/writes vanilla Anvil/Region world saves | Reads/writes vanilla Terraria `.wld` (v279+) RLE-compressed world files safely via `HorizonWorld_rust.wld` |
+| **Tick-Accurate Simulation** | Replicates exact 20 TPS redstone/entity/fluid rules | Replicates exact 60 TPS physics, AABB step-up/slope collision, tile framing, cellular-automata liquids, combat formulas, and AI state machines |
+| **High Concurrency & Speed** | Multithreaded chunk/entity/network processing | Zero GC pauses, single-pass batched GPU rendering, `rayon`-ready chunk/lighting/liquid simulation, and foundation for high-capacity multiplayer (`crates/networking`) |
+
+---
+
+## 2. Complete Milestone Roadmap (Completed vs. Remaining Work)
+
+### 2.1 Completed & Verified Milestones (Milestones 0 – 9)
+
+- [x] **Milestone 0: Environment, Clean-Room Reference Analysis & 16-Crate Workspace**
+  - Verified original Terraria v1.4.5.0 install and `.wld` v279+ binary structure.
+  - Established the 16-crate modular Rust workspace (`core`, `world_format`, `world`, `asset_loader`, `renderer`, `physics`, `lighting`, `liquids`, `player`, `items`, `crafting`, `entities`, `combat`, `audio`, `networking`, and `apps/terraria_rust`).
+- [x] **Milestone 1: `.wld` Binary World Parser & `.xnb` LZX Asset Decoder**
+  - Implemented full `.wld` v279+ header, RLE tile unpacking, chest/sign/NPC parsing (`crates/world_format`).
+  - Implemented native `.xnb` v5 LZX decompression and RGBA8 texture decoding (`crates/asset_loader`).
+- [x] **Milestone 2: `wgpu` 2D Batch Renderer, Camera, Parallax Sky & Player Physics**
+  - Built GPU texture atlas (`4096×4096` with 2px gutter), orthographic camera, parallax sky/clouds, and tile/wall rendering (`crates/renderer`).
+  - Implemented 60 TPS player gravity, run acceleration/friction, jumping, 1-tile auto-step-up, and sloped/half-brick collision (`crates/physics`, `crates/player`).
+- [x] **Milestone 3: Interactive Sandbox (Mining, Placement, Inventory, Crafting, Lighting & Safe Save)**
+  - Mouse tile targeting, pickaxe/axe/hammer power, block hardness, full tree felling (Forest, Sakura, Willow), and multi-tile furniture breaking (`crates/world/src/interaction.rs`).
+  - 50-slot inventory, 10-slot hotbar, dropped items with pickup magnetism, and station-aware crafting (`crates/items`, `crates/crafting`).
+  - RGB cellular-automata lighting (`crates/lighting`) and atomic safe-save to `HorizonWorld_rust.wld` (`crates/world_format/src/safe_save.rs`).
+- [x] **Milestone 4: Surface Enemies, Melee Combat, Knockback, I-Frames & Audio**
+  - Green Slimes, Blue Slimes, and Fighter AI Zombies with day/night spawning (`crates/entities/src/npc.rs`).
+  - Authentic Terraria damage variance (`±15%`), defense reduction, critical hits (`2x`), knockback resistance, and invincibility frames (`crates/combat`).
+  - `.xwb` WaveBank audio extraction and `cpal` sound playback (`crates/audio`).
+- [x] **Milestone 5: Liquid Cellular Automata, Flying Enemies & Ranged Projectiles**
+  - Water, Lava, Honey, and Shimmer flow/settling + Obsidian (`56`), Crispy Honey (`229`), and Aetherium (`659`) block reactions (`crates/liquids`).
+  - Demon Eye flying AI and ranged weapons/projectiles (Bows, Wooden/Flaming/Unholy/Jester's Arrows, Shurikens, Throwing Knives, Grenades, Bombs, Dynamite).
+- [x] **Milestone 6: Eye of Cthulhu Boss, Armor, Accessories & Chest Storage**
+  - Multi-phase *Eye of Cthulhu* (`NPC_4`, 2800 HP, Phase 1 hovering + Servants of Cthulhu, Phase 2 chain-dashes below 50% HP, Boss health bar, Suspicious Looking Eye summon).
+  - 3 Armor slots + 5 Accessory slots (*Cloud in a Bottle*, *Hermes Boots*, *Band of Regeneration*, *Lucky Horseshoe*, *Obsidian Skull*) and interactive 40-slot world Chest UI.
+- [x] **Milestone 7: Underground Exploration, Grappling Hooks & Cavern Enemies**
+  - Grappling Hook physics & `Chain.xnb` rendering (Standard, Gem Hooks, Ivy Whip, Dual Hook).
+  - Underground/Cavern enemies: Skeletons, Cave Bats, Red/Yellow/Black/Mother Slimes, and multi-segment burrowing **Giant Worms** (unified HP across Head, Body, and Tail segments).
+  - Heart Crystals (`+20 Max HP` up to 400), Pot smashing (`Tile 28`), Cobweb slowing (`Tile 51`), and Quick Heal/Buff hotkeys (`H`/`B`).
+- [x] **Milestone 8: Town NPCs, Room Housing Validation, Shops, Happiness & Biomes**
+  - Flood-fill housing validator (30–749 tiles, walls, door/platform, light source, table, chair) and persistent NPC room assignment (`crates/world/src/housing.rs`).
+  - Town NPCs: *Guide*, *Merchant*, *Nurse*, *Demolitionist*, *Arms Dealer*, *Goblin Tinkerer*, *Wizard*, and *Clothier*/*Old Man*.
+  - Shop buying/selling, auto-condensing coin slots, Nurse healing service, 1.4.5 biome/neighbor Happiness price modifiers (`0.75x..1.50x`), and Biome detection (`crates/world/src/biome.rs`).
+- [x] **Milestone 9: Magic, Mana Architecture, Armor Set Bonuses, Skeletron & Dungeon Progression**
+  - Complete Mana system (`20..200` Mana, Fallen Stars, Mana Crystals, exact Terraria mana regeneration formula, Mana Potions, and *Mana Sickness* debuff).
+  - Magic weapons: Amethyst..Diamond Gem Staves, *Water Bolt* (5-bounce ricochet), *Demon Scythe*, *Vilethorn* (7-segment piercing chain), *Magic Missile*, *Flamelash*, and *Space Gun* (0 mana with Meteor Armor set bonus).
+  - Armor Set Bonuses (Wood, Iron, Gold, Shadow, Jungle, Meteor, Necro).
+  - **Skeletron Boss** (`NPC_35` 4400 HP Head + two `NPC_36` 600 HP Hands, hand-swipe & spinning-skull AI), **Dungeon Guardian** (`NPC_68` 9999 HP/defense enforcement), and Dungeon enemies (*Angry Bones*, *Dark Caster*, *Cursed Skull*, *Dungeon Slime*).
+
+---
+
+### 2.2 Remaining / Unfinished Milestones (What Still Needs to Be Done)
+
+Codex should use the following roadmap for all upcoming milestones (Milestones 10 – 16) to reach 100% Terraria 1.4.5.0 feature completion:
+
+- [ ] **Milestone 10: Evil Biomes (Corruption & Crimson), Shadow Orbs & Evil Bosses**
+  - **Shadow Orbs / Crimson Hearts (`Tile 31`):** Breaking 3 orbs with a hammer or explosives triggers world status messages and summons the biome boss; also triggers **Meteorite (`Tile 37`)** crash-landing events at night.
+  - **Eater of Worlds (`NPC 13, 14, 15`):** Multi-segment splitting worm boss (50 segments; killing a middle segment splits the worm into two independent worms with new heads/tails; drops *Shadow Scales* and *Demonite Ore*).
+  - **Brain of Cthulhu (`NPC 266`) & Creepers (`NPC 267`):** Teleporting Crimson boss with 20 orbiting Creeper minions in Phase 1 and four-image mirage clones in Phase 2 (drops *Tissue Samples* and *Crimtane Ore*).
+  - **Corruption / Crimson Enemies:** *Eater of Souls*, *Devourer*, *Face Monster*, *Blood Crawler*, *Crimera*.
+- [ ] **Milestone 11: Jungle, Queen Bee, King Slime, Deerclops & Pre-Hardmode Invasions**
+  - **King Slime (`NPC 50`):** Teleporting, size-scaling slime boss that spawns Blue/Spiked Slimes as it loses HP; summoned via *Slime Crown* or Slime Rain.
+  - **Queen Bee (`NPC 222`):** Underground Jungle Hive boss triggered by breaking a *Larva (`Tile 231`)* or using *Abeemination*; horizontal charge sweeps, bee-swarm spawning, and toxic stinger barrages.
+  - **Deerclops (`NPC 668`):** Snow biome boss with shadow hands, ice spike waves, and distance-based invulnerability.
+  - **Jungle & Desert Enemies:** *Hornet*, *Man Eater*, *Snatcher*, *Jungle Bat*, *Antlion*, *Vulture*.
+  - **Pre-Hardmode Events:** *Blood Moon* (Zombies open doors, *Drippler*, *Blood Zombie*) and *Goblin Army* invasion (*Goblin Peon*, *Thief*, *Warrior*, *Archer*, *Sorcerer* + progress bar).
+- [ ] **Milestone 12: The Underworld, Hellstone, Wall of Flesh & Hardmode World Transformation**
+  - **Underworld Biome & Enemies:** Ash blocks, Obsidian Brick ruined houses, *Hellforge (`Tile 77`)*, *Hellstone (`Tile 58`)* (spawns lava when mined in Underworld), *Fire Imp*, *Bone Serpent*, *Demon*, *Voodoo Demon* (drops *Guide Voodoo Doll*), *Lava Slime*, *Hellbat*.
+  - **Wall of Flesh (`NPC 113, 114`):** Sweeps horizontally across the entire Underworld with *The Hungry* (`NPC 115`) and *Leeches* (`NPC 117`), firing eye lasers at increasing frequency as HP drops, applying the *Horrified* debuff (`Tongue` pull if player tries to escape).
+  - **Hardmode World Generation Trigger:** Defeating Wall of Flesh converts the world to Hardmode, generating the diagonal **V-shape strips** of Hallow and Corruption/Crimson, unlocking Demon/Crimson Altar smashing with the *Pwnhammer* to seed Cobalt/Palladium, Mythril/Orichalcum, and Adamantite/Titanium ores.
+- [ ] **Milestone 13: Wiring, Traps, Mechanisms, Minecarts, Mounts & Fishing**
+  - **Wiring & Mechanisms:** Red/Blue/Green/Yellow wires, Wrenches, Wire Cutter, Actuators, Switches, Levers, Pressure Plates, 1/3/5-Second Timers, Dart Traps (`Tile 137`), Boulder Traps (`Tile 138`), Pumps, and Teleporters (`Tile 126`).
+  - **Minecarts, Ropes & Mounts:** Minecart tracks (`Tile 314`), rope coils (`Tile 213`), and equippable Mounts (*Slime Mount*, *Bunny Mount*).
+  - **Fishing System:** Fishing poles, bait power, liquid pool size calculation, crate catches, and *Angler* quests.
+- [ ] **Milestone 14: Native `.plr` Player Save/Load & Procedural World Generator (`WorldGen`)**
+  - **`.plr` Binary Compatibility:** Read and write retail Terraria `.plr` player files (AES-128 CBC `h3y_gUyZ` key decryption/encryption, inventory, equipment, buffs, hair/skin/clothes colors, map exploration data).
+  - **Procedural World Generation (`WorldGen`):** Generate brand-new Small (`4200×1200`), Medium (`6400×1800`), and Large (`8400×2400`) worlds from a seed with authentic terrain passes, caves, ores, Floating Islands, Dungeon, Jungle Temple, and Underworld.
+- [ ] **Milestone 15: Full Hardmode Progression (Mechanical Bosses, Plantera, Golem, Cultist & Moon Lord)**
+  - **Wings & Flight Physics:** Equippable Wings with flight time, hover, and glide physics.
+  - **Hardmode Bosses:** *Queen Slime*, *The Destroyer*, *The Twins* (*Retinazer* & *Spazmatism*), *Skeletron Prime*, *Plantera*, *Golem*, *Duke Fishron*, *Empress of Light*, *Lunatic Cultist*, the 4 *Lunar Pillars*, and *Moon Lord*.
+- [ ] **Milestone 16: Full Horizon-Style Multiplayer Server & Optimization**
+  - Expand `crates/networking` into a complete Terraria 1.4.5.0 TCP server/client protocol implementation (section tile streaming, zlib packet compression, entity/projectile delta synchronization, PvP/team sync).
+  - Multithreaded chunk meshing, spatial hash broadphase collision, and GPU instancing benchmarks.
 
 ---
 
