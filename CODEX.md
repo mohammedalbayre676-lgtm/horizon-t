@@ -1,181 +1,300 @@
-# CODEX.md — Terraria-Rust (Project Horizon-T) Complete Technical Specification & Developer Guide
+# CODEX.md — Terraria-Rust (Project Horizon-T) Master Technical Reference & Source Map
 
-## 1. Project Overview & Core Mission
+## 1. Project Identity & Core Goal
 
-**Terraria-Rust (Project Horizon-T)** is a clean-room, 100% native **Rust** reimplementation of **Terraria v1.4.5.0** (build 1481 / `.wld` version 279+), inspired by the *Horizon* project's approach to Minecraft.
+**Terraria-Rust (Project Horizon-T)** is a 100% standalone, clean-room **Rust** reimplementation of **Terraria v1.4.5.0** (`.wld` format version 279+, build 1481), inspired by the *Horizon* project's approach to Minecraft.
 
-### Primary Objectives
-1. **Zero C# / .NET / FNA Runtime Dependency:** The entire simulation, physics engine, renderer, UI, audio system, and file parser run natively in Rust (`wgpu` + `winit` + `kira`).
-2. **Direct Original Asset Compatibility:** Reads unmodified `.xnb` (LZX-compressed textures and fonts) and `.xwb` (XACT WaveBank audio) files directly from a retail Terraria installation at runtime without pre-converting or bundling proprietary assets.
-3. **Authentic `.wld` World Compatibility:** Parses genuine Terraria v1.4.5.0 `.wld` world files (headers, RLE-compressed tiles, walls, slopes, liquids, chests, signs, and NPCs) and saves world state safely to a separate Rust-owned file (`HorizonWorld_rust.wld`).
-4. **1:1 Gameplay & Mechanical Fidelity:** Implements Terraria's 60 ticks-per-second (TPS) fixed-timestep simulation, exact combat damage/defense/knockback formulas, liquid cellular automata, RGB tile lighting, Town NPC housing and happiness pricing, grappling hooks, magic/mana mechanics, and multi-phase bosses (*Eye of Cthulhu* and *Skeletron*).
-
----
-
-## 2. Critical Safety & Engineering Rules (READ FIRST)
-
-Any agent (Codex, Gemini, or human engineer) working on this repository **MUST** obey these rules at all times:
-
-1. **Read-Only Original Game & Reference World:**
-   - **Original Terraria Directory (READ-ONLY):** `C:\Users\ستوديو طيبة\Desktop\Terraria`
-   - **Original Reference World (READ-ONLY):** `C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld.wld`
-   - **NEVER** modify, overwrite, or delete files inside `C:\Users\ستوديو طيبة\Desktop\Terraria` or `HorizonWorld.wld`.
-2. **Safe World Persistence:**
-   - All runtime world saves and modifications MUST target `C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld_rust.wld` (with automatic `.bak` backup generation).
-3. **Preserve Working Systems:**
-   - Never delete or stub out existing crates, tests, or gameplay systems. Currently, the workspace has **135 passing automated tests** across unit and integration suites.
-4. **Build Both Debug & Release Binaries:**
-   - Always keep both `target\debug\terraria_rust.exe` (`cargo build`) and `target\release\terraria_rust.exe` (`cargo build --release`) up to date and warning-free (`cargo clippy --workspace --all-targets -- -D warnings`).
+### Core Objectives
+1. **Native Rust Engine (Zero C#/.NET/FNA Runtime):** Runs natively via `wgpu` (GPU rendering), `winit` (windowing/input), `cpal` (low-latency audio output), and `rayon` (parallelism).
+2. **Direct Original Asset Loading (Zero Pre-Conversion):** Decodes retail Terraria `.xnb` (XNA LZX-compressed textures/sprites) and `.xwb` (XACT WaveBank audio) directly from the original installation at runtime.
+3. **Authentic `.wld` v279+ World Compatibility:** Reads real Terraria `.wld` binary world files (headers, RLE-compressed tiles, slopes, liquids, chests, signs, Town NPCs) and saves changes safely to a Rust-owned `.wld` file (`HorizonWorld_rust.wld`) with `.bak` atomic backups.
+4. **1:1 Gameplay & Simulation Fidelity:** Replicates Terraria's 60 TPS fixed-timestep physics, step-up & slope collision, tile/wall auto-framing, cellular-automata liquids (Water, Lava, Honey, Shimmer), RGB tile lighting, combat/defense/knockback formulas, mana & magic weapons, armor set bonuses, accessories, grappling hooks, Town NPC housing & happiness economy, and multi-phase bosses (*Eye of Cthulhu* and *Skeletron*).
 
 ---
 
-## 3. Workspace Architecture & Crate Map
+## 2. All Critical File System Paths & Environment Setup
 
-The Rust workspace at `C:\Users\ستوديو طيبة\Desktop\Terraria-Rust` consists of 1 binary application crate and 8 modular library crates:
+### 2.1 Project, Game, World & Binary Paths
+
+| Resource | Exact Absolute Path | Access Rule |
+| :--- | :--- | :--- |
+| **Rust Workspace Root** | `C:\Users\ستوديو طيبة\Desktop\Terraria-Rust` | **READ / WRITE** |
+| **Debug Executable** | `C:\Users\ستوديو طيبة\Desktop\Terraria-Rust\target\debug\terraria_rust.exe` | **BUILD TARGET** |
+| **Release Executable** | `C:\Users\ستوديو طيبة\Desktop\Terraria-Rust\target\release\terraria_rust.exe` | **BUILD TARGET** |
+| **Original Terraria Install** | `C:\Users\ستوديو طيبة\Desktop\Terraria` | **READ-ONLY (NEVER MODIFY)** |
+| **Original Images (`.xnb`)** | `C:\Users\ستوديو طيبة\Desktop\Terraria\Content\Images` | **READ-ONLY** |
+| **Original Audio (`Wave Bank.xwb`)** | `C:\Users\ستوديو طيبة\Desktop\Terraria\Content\Wave Bank.xwb` | **READ-ONLY** |
+| **Original Reference World** | `C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld.wld` | **READ-ONLY (NEVER OVERWRITE)** |
+| **Rust-Owned Active World Save** | `C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld_rust.wld` | **READ / WRITE (Safe Save Target)** |
+| **Rust World Backup File** | `C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld_rust.wld.bak` | **READ / WRITE (Auto-Backup)** |
+
+### 2.2 Rust Toolchain & MSVC Environment Paths (`cargo_env.ps1`)
+If running in a shell where `cargo` or the MSVC linker (`link.exe`) is not automatically on `PATH`, the repository provides `C:\Users\ستوديو طيبة\Desktop\Terraria-Rust\cargo_env.ps1` with the exact host toolchain locations:
+
+- **Cargo Binary Dir:** `C:\Rust\.cargo\bin` (`CARGO_HOME = C:\Rust\.cargo`)
+- **Rustup Home:** `C:\Rust\.rustup` (`RUSTUP_HOME = C:\Rust\.rustup`)
+- **MSVC Linker Bin:** `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\bin\Hostx64\x64`
+- **MSVC & Windows SDK Libs:**
+  - `C:\Rust\msvc_libs\x64`
+  - `C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\MSVC\14.44.35207\lib\x64`
+  - `C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64`
+  - `C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64`
+
+You can run any Cargo command via:
+```powershell
+C:\Users\ستوديو طيبة\Desktop\Terraria-Rust\cargo_env.ps1 test --workspace
+```
+or directly with `cargo` when `C:\Rust\.cargo\bin` is in `PATH`.
+
+---
+
+## 3. Complete Source File Inventory (All 16 Workspace Crates)
+
+The workspace is defined in `C:\Users\ستوديو طيبة\Desktop\Terraria-Rust\Cargo.toml` and contains **15 library crates** under `crates/` and **1 main application binary** under `apps/terraria_rust`.
 
 ```mermaid
 flowchart TD
-    App["apps/terraria_rust (Main Loop, Input, CLI, Orchestration)"]
-    App --> Renderer["crates/renderer (wgpu 2D Batch Renderer, Atlas, HUD)"]
-    App --> World["crates/world (.wld Parser/Writer, Framing, Liquids, Lighting, Housing)"]
-    App --> Physics["crates/physics (AABB Collision, Slopes, Step-Up, Grapple Kinematics)"]
-    App --> Entities["crates/entities (Player, Enemies, Bosses, Town NPCs, Projectiles, Items)"]
-    App --> UI["crates/ui (Hotbar, Inventory, Chest, Shop, Crafting, Boss Bar)"]
-    App --> Audio["crates/audio (XACT .xwb WaveBank Parser & Kira Sound Playback)"]
-    App --> AssetLoader["crates/asset_loader (.xnb LZX Decoder, Texture Atlas Packer)"]
-    App --> Common["crates/common (Fixed Timestep, Math Types, Shared Constants)"]
-
-    Renderer --> AssetLoader
-    Renderer --> World
-    Renderer --> Entities
-    Renderer --> UI
-    Physics --> World
-    Physics --> Entities
-    Entities --> World
+    App["apps/terraria_rust (Main Loop, Input, CLI, Game State)"]
+    App --> Renderer["crates/renderer (wgpu 2D Batch Renderer, Camera, HUD)"]
+    App --> AssetLoader["crates/asset_loader (.xnb LZX Decoder, 4096x4096 Atlas)"]
+    App --> World["crates/world (Tile Map, Framing, Mining, Biome, Housing)"]
+    App --> WorldFormat["crates/world_format (.wld v279+ Parser, RLE, Safe Save)"]
+    App --> Lighting["crates/lighting (RGB Sunlight & Emissive Propagator)"]
+    App --> Liquids["crates/liquids (Water/Lava/Honey/Shimmer Cellular Automata)"]
+    App --> Physics["crates/physics (AABB Sweep, Slopes, Step-Up, Platforms)"]
+    App --> Player["crates/player (Player Controller, Movement, Buffs, Mana)"]
+    App --> Entities["crates/entities (NPCs, Enemies, Bosses, Town NPCs, Projectiles)"]
+    App --> Items["crates/items (Item Registry, 50-Slot Inventory, NPC Shops)"]
+    App --> Crafting["crates/crafting (Recipes, Station Requirements)"]
+    App --> Combat["crates/combat (Damage, Crit, Defense, Knockback Formulas)"]
+    App --> Audio["crates/audio (.xwb WaveBank Extractor & cpal Synth/SFX)"]
+    App --> Networking["crates/networking (Multiplayer Packet Framing Foundations)"]
+    App --> Core["crates/core (IDs, Coords, Constants, Events, Fixed Timestep)"]
 ```
 
-### Detailed Crate-by-Crate Reference
+### 3.1 Binary Application Crate: `apps/terraria_rust`
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `apps/terraria_rust/Cargo.toml` | 964 B | Binary dependencies (`winit 0.29`, `wgpu 0.20`, `pollster`, `image`, all 15 internal crates). |
+| `apps/terraria_rust/src/game_loop.rs` | 2.4 KB | `GameLoop`: Fixed 60 TPS (`16.666ms`) accumulator loop with render interpolation alpha. |
+| `apps/terraria_rust/src/main.rs` | 175.8 KB | Application entry point, `winit` event loop, CLI flag handler (`--screenshot`, `--test-boss`, `--test-grapple`, `--test-housing`, `--test-skeletron`), world initialization (`HorizonWorld_rust.wld`), 60 TPS simulation tick orchestration (player input, grappling hook kinematics, mining/placement, liquid ticking, lighting updates, enemy/boss/Town NPC spawning & AI, projectile collision, mana/health regeneration, UI click handling), and frame capture. |
 
-#### 1. `crates/common` (`terraria_common`)
-- `src/lib.rs`: Shared math primitives (`Vec2`, `Rect`, `Color`), fixed 60 TPS timestep accumulator (`FixedTimestep`), and engine-wide constants (`TILE_SIZE = 16.0`).
+### 3.2 `crates/core` (`terraria_core`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/core/src/lib.rs` | 340 B | Re-exports `constants`, `coords`, `events`, `ids`, `types`. |
+| `crates/core/src/constants.rs` | 1.2 KB | Core engine constants (`TILE_SIZE = 16.0`, `TPS = 60`, gravity, terminal velocity, reach distances). |
+| `crates/core/src/coords.rs` | 7.2 KB | Strongly-typed coordinate systems (`WorldPos`, `TilePos`, `ChunkPos`, pixel-to-tile conversions). |
+| `crates/core/src/ids.rs` | 9.3 KB | Canonical Terraria IDs: `TileId` (`DIRT=0`, `STONE=1`, `GRASS=2`, `PLANTS=3`, `TORCH=4`, `TREES=5`, `IRON_ORE=6`, `COPPER_ORE=7`, `GOLD_ORE=8`, `SILVER_ORE=9`, `CLOSED_DOOR=10`, `OPEN_DOOR=11`, `HEART=12`, `BOTTLES=13`, `TABLE=14`, `CHAIR=15`, `ANVIL=16`, `FURNACE=17`, `WORK_BENCH=18`, `PLATFORMS=19`, `CHESTS=21`, `CORRUPT_GRASS=23`, `EBONSTONE=25`, `POTS=28`, `WOOD_BLOCK=30`, `BLUE_BRICK=41`, `GREEN_BRICK=43`, `PINK_BRICK=44`, `COBWEB=51`, `VINES=52`, `SAND=53`, `GLASS=54`, `OBSIDIAN=56`, `ASH=57`, `JUNGLE_GRASS=60`, `MUD=59`, `SNOW=147`, `ICE=161`, `CRISPY_HONEY_BLOCK=229`, `SAKURA_TREE=596`, `WILLOW_TREE=616`, `AETHERIUM_BLOCK=659`), `WallId`, `ItemId`, `NpcId`, `ProjectileId`. |
+| `crates/core/src/types.rs` | 3.2 KB | Shared enums (`SlopeType`, `LiquidType`, `Direction`, `DifficultyMode`). |
+| `crates/core/src/events.rs` | 1.4 KB | Decoupled simulation event bus types (`GameEvent`). |
 
-#### 2. `crates/asset_loader` (`terraria_asset_loader`)
-- `src/xnb.rs`: Native parser for Microsoft XNA `.xnb` v5 binary containers. Handles both uncompressed and **LZX-compressed** payloads (`LzxDecoder`), decoding `Texture2DReader` formats (`Color` RGBA8, DXT1/DXT3/DXT5 block decompression) into raw RGBA8 pixel buffers.
-- `src/atlas.rs`: Dynamic 2D shelf-packing texture atlas (`TextureAtlas`, `4096×4096` RGBA8) with 2-pixel transparent gutter padding between sprites to prevent bilinear/mipmap texture bleeding.
-- `src/manager.rs`: `AssetManager` that resolves `Content/Images/*.xnb`, preloads essential tiles (`Tiles_0..634`), trees (`Tree_Tops_*`, `Tree_Branches_*`), walls (`Wall_1..200`), backgrounds (`Background_*`), items (`Item_*`), NPCs (`NPC_*`), projectiles (`Projectile_*`), composite player layers (`Player_0_0..12`, `Player_Hair_1`, `Armor_Head_*`, `Armor_Body_*`, `Armor_Legs_*`), and UI textures (`Heart`, `Star`, `Inventory_Back`, `Chain`).
+### 3.3 `crates/asset_loader` (`terraria_asset_loader`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/asset_loader/src/lib.rs` | 348 B | Exports `AssetManager`, `TextureAtlas`, `AtlasRegion`, `DecodedTexture`, `load_xnb_texture`. |
+| `crates/asset_loader/src/xnb.rs` | 12.8 KB | Native Microsoft XNA `.xnb` v5 binary reader & **LZX decompression engine** (`LzxDecoder`), decoding `Texture2DReader` surfaces (`Color` RGBA8, DXT1, DXT3, DXT5) into raw RGBA8 bytes. |
+| `crates/asset_loader/src/atlas.rs` | 7.0 KB | `TextureAtlas`: Shelf-packing `4096×4096` RGBA8 GPU texture atlas builder with 2px gutter padding between entries and UV region lookup (`AtlasRegion`). |
+| `crates/asset_loader/src/manager.rs` | 21.7 KB | `AssetManager`: Scans `C:\Users\ستوديو طيبة\Desktop\Terraria\Content\Images`, loads and packs tiles (`Tiles_0..634`), trees (`Tree_Tops_0, 15, 29, 30`, `Tree_Branches_0, 29, 30`), walls (`Wall_1..200`), backgrounds (`Background_0..260`), items (`Item_*`), NPCs (`NPC_*`), projectiles (`Projectile_*`), composite player sheets (`Player_0_0..12`, `Player_Hair_1`, `Armor_Head_*`, `Armor_Body_*`, `Armor_Legs_*`), and UI icons (`Heart`, `Star`, `Inventory_Back`, `Chain`). |
+| `crates/asset_loader/src/texture.rs` | 319 B | `DecodedTexture` struct (`width`, `height`, `rgba_data`). |
 
-#### 3. `crates/world` (`terraria_world`)
-- `src/tile.rs`: Core `Tile` struct (`tile_id: Option<u16>`, `wall_id: u16`, `liquid_amount: u8`, `liquid_type: LiquidType`, `frame_x: i16`, `frame_y: i16`, `slope: SlopeType`, `is_half_brick: bool`, `actuated: bool`, colors/wires) and `TileId` / `WallId` constants. Defines `Tile::is_solid()` (ensuring trees, furniture, torches, platforms, and bushes are passable) and `Tile::is_platform()`.
-- `src/wld_parser.rs`: Binary `.wld` parser supporting Terraria v1.4.5.0 (`version >= 279`). Reads file headers, section pointers, tile frame-importance bitmasks, RLE-compressed tile columns, chests (`ChestData`), signs (`SignData`), and NPCs (`NpcData`).
-- `src/save.rs`: Safe `.wld` binary serializer and atomic backup manager (`HorizonWorld_rust.wld` + `.bak`), preserving unknown trailing sections (`CreativePowers`, `Bestiary`, `JourneyPowers`) byte-for-byte.
-- `src/tile_framing.rs`: Auto-tile neighbor bitmask framing (`compute_tile_frame` for `18×18` terrain grids and `compute_wall_frame` for `36×36` wall grids). `is_frame_important(id)` preserves `.wld` `frame_x`/`frame_y` for trees (`5, 72, 323, 583..=589, 596, 616, 634`), plants, and multi-tile furniture.
-- `src/interaction.rs`: Mouse tile targeting (`TileTarget`), pickaxe/axe/hammer power lookups, block hardness tables, mining progress (`MiningState`), full tree felling (`fell_tree_at` for Forest, Sakura, and Willow trees), multi-tile object clearing (`clear_multitile_object`), and block/wall/torch/chest placement rules.
-- `src/liquid.rs`: Cellular automata liquid engine (`LiquidSimulator`) supporting **Water**, **Lava**, **Honey**, and **Shimmer**, including horizontal equalizing, vertical falling, settling, and liquid-contact block transformations:
-  - Water + Lava $\rightarrow$ **Obsidian** (`Tile 56`)
-  - Water + Honey $\rightarrow$ **Crispy Honey Block** (`Tile 229`)
-  - Shimmer + any liquid $\rightarrow$ **Aetherium Block** (`Tile 659`)
-- `src/lighting.rs`: Multi-pass RGB tile lighting (`LightMap`), combining sky sunlight/moonlight propagation down surface columns, emissive tiles (Torches, Furnaces, Lava, Fallen Stars, Magic Projectiles), and neighborhood light decay (`0.91` air / `0.62` solid / `0.86` water).
-- `src/biome.rs`: Windowed tile-count biome classifier (`BiomeType`: Forest, Underground, Cavern, Desert, Snow, Jungle, Corruption, Crimson, Dungeon).
-- `src/housing.rs`: Flood-fill room validator (`validate_housing`) enforcing Terraria's exact rules (30–749 tiles total area, enclosed solid/door/platform perimeter, valid player-placed background walls, light source, flat surface item, comfort item) and persistent NPC room assignment.
-- `src/chest.rs`: World chest lookup, creation, destruction protection (cannot mine non-empty chests), and 40-slot chest storage operations.
+### 3.4 `crates/world_format` (`terraria_world_format`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/world_format/src/lib.rs` | 29.2 KB | Top-level `.wld` loader (`load_world_file`) & converter between `.wld` structures and runtime `WorldMap`. |
+| `crates/world_format/src/binary.rs` | 3.0 KB | Little-endian binary reader/writer cursor with C# 7-bit encoded string length support (`read_7bit_encoded_int`, `read_csharp_string`). |
+| `crates/world_format/src/header.rs` | 33.5 KB | `WorldHeader`: Parses all `.wld` v279+ header fields (magic `"relogic"`, file revision, 11 section pointers, frame-important bitmask array, world name, seed, GUID, world bounds, surface/rock layer Y levels, time/moon phase, boss downed flags `downed_boss_1/2/3`, ore tier IDs, tree/background styles, saved NPC flags). |
+| `crates/world_format/src/tiles.rs` | 11.0 KB | RLE-compressed column tile decoder & encoder (4-byte header bitflags, tile ID, `frame_x`/`frame_y`, wall ID, liquid type/amount, slopes/half-bricks, wire/actuator flags). |
+| `crates/world_format/src/chests.rs` | 4.0 KB | Parses and serializes `.wld` Chest records (max 8000 chests, 40 item slots each). |
+| `crates/world_format/src/signs.rs` | 1.4 KB | Parses and serializes `.wld` Sign text records. |
+| `crates/world_format/src/entities.rs` | 13.1 KB | Parses and serializes Town NPCs, Mobs, Tile Entities, Weighed Pressure Plates, and Town Manager room assignments, preserving trailing footer bytes verbatim. |
+| `crates/world_format/src/safe_save.rs` | 5.9 KB | `SafeWorldSaver`: Enforces read-only protection on original `.wld` files, writes atomically via temp file + `.bak` backup to `HorizonWorld_rust.wld`. |
+| `crates/world_format/tests/integration_tests.rs` | 10.5 KB | Round-trip `.wld` parsing, header verification, and safe-save integration tests against `HorizonWorld.wld`. |
 
-#### 4. `crates/physics` (`terraria_physics`)
-- `src/collision.rs`: Sub-pixel AABB sweep collision against the tile grid, supporting:
-  - **1-Tile Auto Step-Up:** Smoothly steps onto 16px ledges when walking horizontally (`velocity.y >= 0.0`).
-  - **Slopes & Half-Bricks:** Exact surface height interpolation for `SlopeDownLeft`, `SlopeDownRight`, `SlopeUpLeft`, `SlopeUpRight`, and `is_half_brick` (`+8px` floor offset).
-  - **One-Way Platforms (`Tile 19`):** Collides only when falling from above; pressing `S`/`Down` drops through platforms.
-  - **Liquid Physics:** Submersion detection for Water (`0.5x` horizontal drag, Flipper swimming), Honey (`0.25x` viscosity + Honey regeneration buff), Lava (`50` base contact damage + *On Fire!* debuff unless immune via Obsidian Skull), and Shimmer (phasing/buoyancy).
-- `src/grapple.rs`: Grappling hook projectile launch, tile attachment, multi-hook management (`Grappling Hook`, `Amethyst`..`Diamond` Gem Hooks, `Ivy Whip`, `Dual Hook`), player pull vector (`11.0..14.0 px/tick`), and jump-release momentum boost.
+### 3.5 `crates/world` (`terraria_world`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/world/src/lib.rs` | 789 B | Exports `Tile`, `WorldMap`, `Chunk`, `TileFraming`, `Interaction`, `Biome`, `Housing`. |
+| `crates/world/src/tile.rs` | 6.9 KB | Runtime `Tile` representation, `TileFlags`, `Tile::is_solid()` (ensures trees `5, 72, 323, 583..=589, 596, 616, 634`, furniture, torches, and bushes are non-solid), `Tile::is_platform()`, `Tile::blocks_light()`. |
+| `crates/world/src/world_map.rs` | 3.4 KB | `WorldMap`: Contiguous column-major/row-major grid storage with bounds-checked tile/wall/liquid accessors. |
+| `crates/world/src/chunk.rs` | 3.8 KB | `Chunk` (`16×16` tile partition) dirty-flag tracking for lighting and meshing. |
+| `crates/world/src/registry.rs` | 3.7 KB | `TileRegistry`: Metadata lookup for tile names, hardness, required pickaxe/axe power, and light emission. |
+| `crates/world/src/tile_framing.rs` | 6.8 KB | `is_frame_important(tile_id)`, `compute_tile_frame(up, right, down, left, x, y)` (`18×18` stride Terraria layout), `compute_wall_frame` (`36×36` stride layout), and `reframe_area`. |
+| `crates/world/src/interaction.rs` | 23.6 KB | `TileTarget` range/cursor calculation, `MiningState` tick progression, `damage_tile`, `fell_tree_at` (chops entire tree trunk, branches, roots, and canopy for Forest `5`, Sakura `596`, Willow `616`, Palm `323`, Gem `583..=589`), `clear_multitile_object` (clears all sibling tiles of doors, tables, chairs, chests, workbenches, pots, rubble), `place_tile`, `place_wall`, `toggle_door`. |
+| `crates/world/src/biome.rs` | 10.1 KB | `BiomeDetector` & `BiomeType`: Scans surrounding tile counts (`Sand`, `Snow/Ice`, `Jungle Grass/Mud`, `Corrupt/Ebonstone`, `Crimson/Crimstone`, `Dungeon Brick`) and depth (`Surface`, `Underground`, `Cavern`, `Underworld`). |
+| `crates/world/src/housing.rs` | 15.3 KB | `HousingValidator` & `HousingManager`: Flood-fill interior room check (30–749 tiles, solid frame + doors/platforms, valid player walls, light source, table/workbench, chair/bed) and Town NPC room claiming. |
 
-#### 5. `crates/entities` (`terraria_entities`)
-- `src/player.rs`: Complete `Player` state:
-  - Vital stats (`health`, `max_health`, `mana`, `max_mana`), `defense`, `damage_bonus`, `crit_bonus`, `mana_cost_multiplier`, `move_speed_multiplier`.
-  - **Mana System:** Regeneration delay (`mana_regen_delay`) and Terraria's exact mana regeneration formula (`(max_mana / 3 + 1 + moving_bonus + mana_regen_bonus) * (mana / max_mana * 0.8 + 0.2) * 1.15 / 60`), plus *Mana Sickness* (`25%` magic damage reduction decaying over 5s when drinking mana potions).
-  - **Equipment:** 3 Armor slots (Head, Body, Legs) with **Armor Set Bonuses** (Wood, Iron, Gold, Shadow, Jungle, Meteor `0 mana Space Gun`, Necro), and 5 Accessory slots (`Cloud in a Bottle`, `Hermes Boots`, `Band of Regeneration`, `Lucky Horseshoe`, `Obsidian Skull`, `Nature's Gift`).
-  - **Buffs/Debuffs:** *Potion Sickness*, *Mana Sickness*, *On Fire!*, *Poisoned*, *Darkness*, *Cursed*, *Regeneration*, *Ironskin*, *Swiftness*, *Magic Power*, *Mana Regeneration*, and *Honey*.
-- `src/inventory.rs` & `src/item.rs`: 50-slot inventory + 10-slot hotbar, full item database (`ItemDatabase`: tools, melee/ranged/magic weapons, armor, accessories, potions, blocks, walls, furniture, ores, bars, coins), and station-aware crafting (`CraftingSystem`: Work Bench, Furnace, Iron Anvil, Bottle/Alchemy, By Hand).
-- `src/enemy.rs`: `EnemyManager` and authentic AI state machines:
-  - **Fighter AI:** Zombies, Skeletons, Angry Bones (door bashing, cliff jumping, step-up).
-  - **Slime AI:** Green, Blue, Red, Yellow, Black, Mother, and Dungeon Slimes (charge-up hops, water floatation).
-  - **Flying AI:** Demon Eyes and Cave Bats (bouncing velocity chases).
-  - **Worm AI:** Multi-segment Giant Worms (Head, Body, Tail segments with ground burrowing acceleration and unified health pool).
-  - **Caster & Hovering AI:** Dark Casters (teleportation + 3-shot Water Sphere volleys) and Cursed Skulls (wall-phasing charge loops + *Cursed* debuff).
-- `src/boss.rs`:
-  - **Eye of Cthulhu (`NPC_4`):** 2800 HP, Phase 1 hovering + Servant of Cthulhu spawning + 3x charge attacks; transforms at 50% HP (`1400 HP`) into Phase 2 (0 defense, higher damage, rapid chain-dashes).
-  - **Skeletron (`NPC_35` Head + 2× `NPC_36` Hands):** 4400 HP Head + 600 HP per Hand. Alternates between hovering/hand-swipe phase and spinning skull charge phase (defense drops to 0 while spinning; Head has +10 defense per surviving Hand).
-  - **Dungeon Guardian (`NPC_68`):** Spawns if the player enters the underground Dungeon (`y > surface`, Dungeon wall) before Skeletron is defeated (`9999` HP, `9999` defense, `1000` contact damage).
-- `src/town_npc.rs`: Town NPCs (`Guide`, `Merchant`, `Nurse`, `Demolitionist`, `Arms Dealer`, `Goblin Tinkerer`, `Wizard`, `Clothier`/`Old Man`), nighttime Old Man Skeletron curse dialogue, shop inventories, Nurse healing service (`1.0x` missing HP in copper coins modified by progression and happiness), and 1.4+ Biome/Neighbor Happiness price modifiers (`0.75x..1.50x`).
-- `src/projectile.rs`: Ranged & Magic projectiles (`Wooden Arrow`, `Flaming Arrow`, `Unholy Arrow`, `Jester's Arrow`, `Musket Ball`, `Meteor Shot` bounce/pierce, `Shuriken`, `Throwing Knife`, `Grenade`, `Bomb`, `Dynamite`, `Gem Bolts`, `Water Bolt` 5-bounce ricochet, `Demon Scythe` exponential acceleration, `Vilethorn` 7-segment tile-piercing chain, `Magic Missile` & `Flamelash` cursor-guided homing, `Space Gun` laser).
+### 3.6 `crates/lighting` (`terraria_lighting`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/lighting/src/lib.rs` | 250 B | Exports `LightMap`, `LightPropagator`, `RgbLight`. |
+| `crates/lighting/src/light_map.rs` | 2.3 KB | `LightMap`: Per-tile RGB floating-point light buffer (`[f32; 3]`). |
+| `crates/lighting/src/propagator.rs` | 6.6 KB | `LightPropagator`: Computes ambient sky light, emissive tile light (Torches `[1.0, 0.95, 0.8]`, Lava `[1.0, 0.45, 0.15]`, Furnaces, Heart Crystals), dynamic projectile/player light, and 2-pass directional attenuation. |
 
-#### 6. `crates/renderer` (`terraria_renderer`)
-- `src/world_renderer.rs`: Single-pass `wgpu` 2D batched renderer (`WorldRenderer`):
-  - **Parallax Sky & Biome Backgrounds:** Day/Night sky gradient, Sun/Moon arc, scrolling clouds, and multi-layer biome parallax backgrounds.
-  - **Background Walls & Foreground Tiles:** Draws framed walls (`36×36` grid) and foreground tiles (`18×18` grid), including sloped triangles (`SlopeDownLeft`, `SlopeDownRight`, `SlopeUpLeft`, `SlopeUpRight`), half-bricks, liquids with alpha/surface levels, and full multi-part trees (trunks, roots, branches, and canopies for Forest `Tile 5`, Sakura `Tile 596`, and Yellow Willow `Tile 616`).
-  - **13-Layer Composite Player Sprite:** Renders `Player_0_0..12`, `Player_Hair_1`, and equipped `Armor_Head_*`, `Armor_Body_*`, `Armor_Legs_*` with accurate 2D sheet indexing (`360×224` for torso/arms `Player_0_3..7` and `40×1120` for head/legs `Player_0_0..2, 10..12`), plus swing-synchronized held tools/weapons.
-  - **Entities & Effects:** Enemies, multi-segment worms, bosses (with rotation and phase frames), Town NPCs, projectiles, grapple chains, dropped items, and floating combat/pickup text.
-  - **Outlined HUD & Bitmap Font (`emit_text`):** Draws crisp 5×7 glyphs with a 4-directional black outline (`Utils.DrawBorderString` style), hotbar, full inventory, equipment slots, crafting list, chest grid, NPC dialogue/shop window, and boss health bar.
+### 3.7 `crates/liquids` (`terraria_liquids`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/liquids/src/lib.rs` | 272 B | Exports `LiquidSimulator`, `LiquidReaction`, `LiquidUpdateResult`. |
+| `crates/liquids/src/simulator.rs` | 18.5 KB | `LiquidSimulator`: Active-chunk cellular automata for **Water**, **Lava**, **Honey**, and **Shimmer** (gravity fall, horizontal pressure equalization, evaporation, and instant settle). |
+| `crates/liquids/src/reactions.rs` | 1.0 KB | Liquid mixing block transformations: Water + Lava $\rightarrow$ `TileId::OBSIDIAN` (`56`), Water + Honey $\rightarrow$ `TileId::CRISPY_HONEY_BLOCK` (`229`), Shimmer + any liquid $\rightarrow$ `TileId::AETHERIUM_BLOCK` (`659`). |
 
-#### 7. `crates/audio` (`terraria_audio`)
-- `src/xwb.rs` & `src/lib.rs`: Native XACT3 `.xwb` WaveBank parser extracting PCM/ADPCM sound effects directly from `Content/Wave Bank.xwb` and playing them through `kira` (`Dig_0..2`, `Tink_0..2`, `Player_Hit_0..2`, `Player_Killed`, `NPC_Hit_*`, `NPC_Killed_*`, `Item_1..29`, `Roar_0`, `Grab`, `Coins`, `Shatter`, `MaxMana`).
+### 3.8 `crates/physics` (`terraria_physics`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/physics/src/lib.rs` | 242 B | Exports `PhysicsBody`, `CollisionResult`, `resolve_tile_collisions`. |
+| `crates/physics/src/body.rs` | 2.4 KB | `PhysicsBody`: Position, velocity, dimensions (`20×42` for player), grounded/slope flags, wet/lava/honey/shimmer submersion flags. |
+| `crates/physics/src/collision.rs` | 18.8 KB | `resolve_tile_collisions`: Swept AABB tile resolution, **1-tile automatic step-up**, sloped surface Y-snapping (`SlopeDownLeft`, `SlopeDownRight`, `SlopeUpLeft`, `SlopeUpRight`), half-brick (`+8px`) handling, one-way platform (`Tile 19`) drop-through, and liquid drag/buoyancy modifiers. |
+
+### 3.9 `crates/player` (`terraria_player`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/player/src/lib.rs` | 441 B | Exports `PlayerState`, `PlayerController`, `PlayerInput`, `GrappleHookState`. |
+| `crates/player/src/player_state.rs` | 11.8 KB | `PlayerState`: HP (`100..500`), Mana (`20..200`), exact Terraria mana regeneration & *Mana Sickness* formula, defense calculation, active buffs/debuffs (`BuffType`), armor/accessory stat aggregation, invincibility frames (`immune_ticks`), respawn timer, and grappling hook state. |
+| `crates/player/src/controller.rs` | 22.3 KB | `PlayerController`: Run acceleration, friction, jump hold & double-jump (*Cloud in a Bottle*), *Hermes Boots* sprint (`6.75 px/tick`), *Lucky Horseshoe* fall damage negation, *Obsidian Skull* lava immunity, grappling hook launch/pull/jump-release, and tool/weapon swing timers. |
+
+### 3.10 `crates/items` (`terraria_items`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/items/src/lib.rs` | 561 B | Exports `ItemDef`, `ItemStack`, `Inventory`, `ItemRegistry`, `ShopInventory`. |
+| `crates/items/src/item.rs` | 902 B | `ItemStack` (`item_id`, `count`, `prefix`), `ArmorSlot`, `UseStyle`. |
+| `crates/items/src/registry.rs` | 51.3 KB | `ItemRegistry`: Complete definitions for 130+ Terraria items (pickaxes, axes, hammers, broadswords, shortswords, bows, guns, magic staves/tomes, arrows/bullets, grenades/bombs, grappling hooks, wood/iron/gold/shadow/jungle/meteor/necro armor, accessories, potions, crystals, blocks, walls, furniture, ores, bars, coins, boss summons). |
+| `crates/items/src/inventory.rs` | 28.8 KB | `Inventory`: 50 main slots (0–9 hotbar), 4 coin slots (auto-condensing 100 Copper $\rightarrow$ 1 Silver $\rightarrow$ 1 Gold $\rightarrow$ 1 Platinum), 4 ammo slots, 3 armor slots + set bonus resolver (`ArmorSetBonus`), 5 accessory slots, and dedicated grapple hook slot. |
+| `crates/items/src/shop.rs` | 10.8 KB | `ShopCatalog` & `HappinessCalculator`: NPC shop inventories (Merchant, Nurse, Demolitionist, Arms Dealer, Goblin Tinkerer, Wizard, Clothier) and 1.4.5 biome/crowding/neighbor happiness price modifier (`0.75x..1.50x`) + Nurse healing cost calculator. |
+
+### 3.11 `crates/crafting` (`terraria_crafting`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/crafting/src/lib.rs` | 252 B | Exports `Recipe`, `CraftingRegistry`, `CraftingStation`. |
+| `crates/crafting/src/recipe.rs` | 1.2 KB | `Recipe`: Output `ItemStack`, required ingredients, and required nearby `CraftingStation` (`None`, `WorkBench`, `Furnace`, `Anvil`, `Bottle`, `DemonAltar`). |
+| `crates/crafting/src/registry.rs` | 23.0 KB | `CraftingRegistry`: 75+ authentic Terraria 1.4.5 recipes (torches, workbenches, furnaces, anvils, chests, doors, tables, chairs, platforms, smelting bars, wood/iron/gold/meteor/jungle/necro armor & tools, bows, arrows, gem staves, hooks, Mana Crystal, Suspicious Looking Eye, potions). |
+
+### 3.12 `crates/entities` (`terraria_entities`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/entities/src/lib.rs` | 332 B | Exports `EntityManager`, `Npc`, `NpcKind`, `Projectile`, `DroppedItem`. |
+| `crates/entities/src/npc.rs` | 62.6 KB | All NPC definitions, stats, and AI state machines: Slimes, Zombies, Demon Eyes, Skeletons, Cave Bats, multi-segment Giant Worms, Angry Bones, Dark Casters, Cursed Skulls, **Eye of Cthulhu** (2 phases + Servants), **Skeletron** (Head + 2 articulated Hands + spinning skull phase), **Dungeon Guardian**, and **Town NPCs** (`Guide`, `Merchant`, `Nurse`, `Demolitionist`, `Arms Dealer`, `Goblin Tinkerer`, `Wizard`, `Clothier`/`Old Man`). |
+| `crates/entities/src/projectile.rs` | 24.8 KB | `Projectile` kinematics & special behaviors: arrows, bullets, shurikens, grenades/bombs/dynamite, Gem Bolts, `Water Bolt` (5-bounce ricochet), `Demon Scythe` (accelerating spin), `Vilethorn` (7-segment tile-piercing chain), `Magic Missile` & `Flamelash` (cursor-steered), `Space Gun` laser, and Dark Caster `Water Sphere`. |
+| `crates/entities/src/dropped_item.rs` | 614 B | World `DroppedItem`: Gravity, tile collision, item-to-item merging, and player pickup magnetism (`42px` grab radius). |
+| `crates/entities/src/manager.rs` | 24.2 KB | `EntityManager`: Spawns/despawns enemies by biome/depth/time, manages boss lifecycle and loot drops, ticks all NPCs/projectiles/items, and tracks floating combat text popups. |
+
+### 3.13 `crates/combat` (`terraria_combat`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/combat/src/lib.rs` | 254 B | Exports `calculate_damage`, `calculate_knockback`. |
+| `crates/combat/src/damage.rs` | 1.6 KB | Authentic Terraria damage formula: `max(1, round(base_damage * variance(0.85..1.15)) - ceil(defense * defense_factor))`, critical hit (`2x` after defense), and *Mana Sickness* scaling. |
+| `crates/combat/src/knockback.rs` | 898 B | Knockback impulse calculation factoring in target `knockback_resist`. |
+
+### 3.14 `crates/renderer` (`terraria_renderer`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/renderer/src/lib.rs` | 550 B | Exports `WorldRenderer`, `Camera2D`, `SpriteVertex`. |
+| `crates/renderer/src/pipeline.rs` | 2.7 KB | WGSL shader & `wgpu::RenderPipeline` for textured/colored 2D quads and sloped triangles. |
+| `crates/renderer/src/camera.rs` | 4.6 KB | `Camera2D`: Smooth player tracking, world boundary clamping, and screen-to-world coordinate unprojection. |
+| `crates/renderer/src/color_map.rs` | 5.9 KB | Fallback tile/wall color LUTs and time-of-day sky color curves. |
+| `crates/renderer/src/interpolation.rs` | 890 B | Sub-tick entity position interpolation. |
+| `crates/renderer/src/world_renderer.rs` | 145.0 KB | Complete `WorldRenderer`: Sky/Sun/Moon/Cloud/Biome parallax layers; background walls (`36×36`); foreground tiles (`18×18`), sloped triangles, half-bricks, liquids, and full multi-part trees (Forest `Tile 5`, Sakura `Tile 596`, Willow `Tile 616` trunks, roots, branches, and canopies); 13-layer composite player + armor sprites; held tool swing arcs; NPCs, worms, bosses, projectiles, grapple chains, dropped items; and full UI/HUD with 4-directional black-outlined text (`emit_text`). |
+
+### 3.15 `crates/audio` (`terraria_audio`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/audio/src/lib.rs` | 242 B | Exports `AudioEngine`, `SoundEffect`. |
+| `crates/audio/src/sound.rs` | 5.1 KB | `AudioEngine`: Loads PCM/ADPCM cues from `Content/Wave Bank.xwb` with procedural fallback synthesis over `cpal` (`Dig`, `Tink`, `PlayerHit`, `NpcHit`, `NpcKilled`, `ItemSwing`, `BowShoot`, `MagicCast`, `BossRoar`, `Pickup`, `Coins`, `PotionDrink`, `ManaMax`). |
+| `crates/audio/src/music.rs` | 653 B | Biome/Boss music state tracker. |
+
+### 3.16 `crates/networking` (`terraria_networking`)
+| File Path | Size | Responsibilities & Key Symbols |
+| :--- | :--- | :--- |
+| `crates/networking/src/lib.rs` | 254 B | Exports `PacketBuffer`, `NetMessage`. |
+| `crates/networking/src/packet.rs` | 2.5 KB | Terraria length-prefixed binary packet framing (`u16` length + `u8` message ID). |
+| `crates/networking/src/messages.rs` | 717 B | Protocol message ID definitions (`ConnectRequest = 1`, `PlayerInfo = 4`, `WorldData = 7`, `TileModify = 17`). |
 
 ---
 
-## 4. Controls, Hotkeys & CLI Verification Modes
+## 4. Existing Design & Reference Documentation (`docs/` & `tests/`)
+
+Codex should consult these existing documentation files in `C:\Users\ستوديو طيبة\Desktop\Terraria-Rust\docs` for deep background:
+
+- `docs/reference-analysis.md` (47.8 KB): Reverse-engineered specifications of Terraria v1.4.5.0's `.wld` binary layout, `.xnb` LZX compression, physics constants, and framing rules.
+- `docs/rendering-design.md` (44.3 KB): Detailed design of the `wgpu` batch renderer, texture atlas packing, UV inset math, and lighting shaders.
+- `docs/architecture.md` (27.1 KB): Crate dependency rules, data-flow diagrams, and fixed-timestep architecture.
+- `docs/build-and-test.md` (14.9 KB): Test harness documentation (`tests/common/physics_harness.rs`, `tests/common/world_harness.rs`, and `tests/fixtures/`).
+- `docs/compatibility-matrix.md` (1.7 KB): Feature parity tracking matrix against Terraria 1.4.5.0.
+
+---
+
+## 5. Crucial Texture & Sprite Sheet Layout Rules
+
+When modifying `crates/renderer/src/world_renderer.rs` or `crates/asset_loader/src/manager.rs`, keep these exact Terraria `.xnb` sprite layouts in mind:
+
+1. **Standard Terrain Tiles (`Tiles_0.xnb`, `Tiles_2.xnb`, etc.):**
+   - `16×16` pixel tiles packed on an **`18×18` pixel stride** (2px padding between cells).
+   - Fully enclosed interior tiles `(up, right, down, left) == (true, true, true, true)` are at `frame_x = 18 * (1 + variant)`, `frame_y = 18`.
+2. **Trees (`Tiles_5.xnb`, `Tiles_596.xnb` Sakura, `Tiles_616.xnb` Yellow Willow):**
+   - Trunk/root tiles use a **`20×20` pixel sprite on a `22×22` stride** (`draw_pos = Vec2::new(px - 2.0, py)`).
+   - **Canopy Tops:** Triggered at top marker frames (`fx == 22 && fy >= 198`, or `fx == 0 && fy >= 198` on vanilla/Sakura trunks).
+     - Forest (`Tree_Tops_0.xnb`): `246×246` sheet $\rightarrow$ 3 columns of `80×80` canopies (stride `82px`), anchored at `(px + 8.0 - 40.0, py - 80.0 + 16.0)`.
+     - Sakura (`Tree_Tops_29.xnb`) & Willow (`Tree_Tops_30.xnb`): `360×98` sheet $\rightarrow$ 3 columns of `118×96` canopies (stride `120px`), anchored at `(px + 8.0 - 59.0, py - 96.0 + 16.0)`.
+   - **Leafy Side Branches:**
+     - Left branch marker (`fx == 44 && fy >= 198`): Drawn from column 0 (`branch_x = 0`) of `Tree_Branches_0/29/30.xnb` (`40×40` on `42px` vertical stride) at `(px - 18.0, py - 12.0)`.
+     - Right branch marker (`fx == 66 && fy >= 198`): Drawn from column 1 (`branch_x = 42`) of `Tree_Branches_0/29/30.xnb` at `(px - 7.0, py - 12.0)`.
+3. **Composite Player Sprite Sheets (`Player_0_0..12.xnb`):**
+   - **Single-Column Sheets (`40×1120`, 1 col × 20 rows of `40×56`):** `Player_0_0` (Head), `Player_0_1` (Eye whites), `Player_0_2` (Pupils), `Player_0_10` (Legs), `Player_0_11` (Pants), `Player_0_12` (Shoes), `Armor_Head_*`, `Armor_Legs_*`. Sample at `(0, frame_idx * 56)`.
+   - **Multi-Column Torso/Arm Sheets (`360×224`, 9 cols × 4 rows of `40×56`):** `Player_0_3` (Torso), `Player_0_4` (Shoulder), `Player_0_5` (Hand), `Player_0_6` (Shirt), `Player_0_7` (Front Arm), `Armor_Body_*`.
+     - Torso/Shirt (`Player_0_3`, `Player_0_6`, `Armor_Body_*`): Sample static torso at `(0, 0)`.
+     - Arms (`Player_0_4`, `Player_0_5`, `Player_0_7`): Idle at `(80, 0)`, Jump at `(80, 56)`, Walk cycle at `((3 + step) * 40, 56)`, Tool/Weapon swing at `((3 + swing_step) * 40, 0)`.
+
+---
+
+## 6. Controls, Debug Hotkeys & CLI Verification Flags
 
 ### Gameplay Controls
-| Input | Action |
-| :--- | :--- |
-| `A` / `D` or `Left` / `Right` | Move left / right (with automatic 1-tile step-up and slope walking) |
-| `Space` or `W` | Jump (hold for variable jump height; double-jump with *Cloud in a Bottle*; swim with *Flipper*) |
-| `S` or `Down` | Drop through wooden platforms |
-| `E` | Fire / release Grappling Hook toward mouse cursor |
-| `1` – `9`, `0` or `Mouse Wheel` | Select hotbar slot 1–10 |
-| `Left Mouse Button` (Hold/Click) | Use selected item: mine tiles, chop trees, swing melee weapon, fire bow/gun/magic staff, place blocks/walls/torches, or click UI buttons |
-| `Right Mouse Button` | Interact with world: open/close Doors (`Tile 10/11`), open Chests (`Tile 21`), or talk to Town NPCs |
-| `Escape` or `I` | Toggle full Inventory, Equipment, and Crafting UI (and close active Chest/NPC Shop panels) |
-| `H` | Quick Heal (consumes best healing potion in inventory) |
-| `J` | Quick Mana (consumes best mana potion in inventory) |
-| `B` | Quick Buff (consumes all buff potions in inventory) |
-| `F5` | Manual save to `HorizonWorld_rust.wld` |
+- **Move:** `A` / `D` or `Left` / `Right` (automatic 1-tile step-up and slope walking)
+- **Jump / Swim:** `Space` or `W` (double-jump with *Cloud in a Bottle*; swim with *Flipper*)
+- **Drop Through Platform:** `S` or `Down`
+- **Grappling Hook:** `E` (fires toward cursor; `Space` releases with momentum)
+- **Select Hotbar Slot:** `1`–`9`, `0`, or `Mouse Wheel`
+- **Primary Action (Mine / Attack / Place / Use / UI Click):** `Left Mouse Button`
+- **Secondary Action (Open Door / Open Chest / Talk to NPC):** `Right Mouse Button`
+- **Toggle Inventory, Equipment & Crafting:** `Escape` or `I`
+- **Quick Heal / Quick Mana / Quick Buff:** `H` / `J` / `B`
+- **Manual World Save (`HorizonWorld_rust.wld`):** `F5`
 
-### Debug & Testing Hotkeys (In-Game)
-| Key | Action |
-| :--- | :--- |
-| `F6` | Spawn *Eye of Cthulhu* boss |
-| `F7` | Spawn a test Enemy near the player |
-| `F8` | Cycle test Liquids (Water / Lava / Honey / Shimmer) at cursor |
-| `F9` | Teleport player to the Dungeon entrance and spawn Old Man / Skeletron |
-| `F10` | Grant Magic Weapons, Mana Crystals, and Armor sets for testing |
+### In-Game Debug Hotkeys
+- `F6`: Summon *Eye of Cthulhu*
+- `F7`: Spawn test surface/underground Enemies near player
+- `F8`: Spawn/cycle Liquids (Water / Lava / Honey / Shimmer) at cursor
+- `F9`: Teleport to Dungeon entrance and summon *Skeletron*
+- `F10`: Grant Magic Weapons, Mana Crystals, and Armor sets
 
-### Command-Line Arguments (`terraria_rust.exe`)
-The executable supports automated verification and screenshot capture flags:
-- `--screenshot <path.png>`: Launches the game, renders 120 frames of live gameplay, saves the framebuffer to `<path.png>`, and exits cleanly.
-- `--test-boss`: Sets time to night, summons *Eye of Cthulhu*, equips armor/accessories, and opens a chest for Milestone 6 verification.
-- `--test-grapple`: Teleports underground, fires a grappling hook, and spawns Skeletons, Cave Bats, and a Giant Worm for Milestone 7 verification.
-- `--test-housing`: Spawns Town NPCs inside a valid house and opens the NPC dialogue/shop UI for Milestone 8 verification.
-- `--test-skeletron`: Sets time to night, equips Shadow Armor, summons *Skeletron* (Head + 2 Hands), and fires *Water Bolt* magic projectiles for Milestone 9 verification.
+### CLI Automated Verification Flags (`terraria_rust.exe`)
+- `--screenshot <output.png>`: Runs 120 simulation/render frames, writes `<output.png>`, and exits.
+- `--test-boss`: Nighttime *Eye of Cthulhu* + armor/chest verification scene.
+- `--test-grapple`: Underground grappling hook + Skeleton/Cave Bat/Giant Worm verification scene.
+- `--test-housing`: Town NPC house validation + shop/dialogue UI verification scene.
+- `--test-skeletron`: Nighttime *Skeletron* (Head + 2 Hands) + Shadow Armor + *Water Bolt* magic verification scene.
 
 ---
 
-## 5. Standard Build, Test & Verification Workflow
+## 7. Standard Commands for Codex
 
-When making changes to the codebase, always run the following sequence from `C:\Users\ستوديو طيبة\Desktop\Terraria-Rust`:
+Run all commands from `C:\Users\ستوديو طيبة\Desktop\Terraria-Rust`:
 
 ```powershell
-# 1. Run the full workspace test suite (135 tests across all crates)
+# 1. Run all 135 workspace unit & integration tests
 cargo test --workspace
 
-# 2. Enforce zero compiler or Clippy warnings
+# 2. Check for zero compiler/Clippy warnings across all targets
 cargo clippy --workspace --all-targets -- -D warnings
 
-# 3. Build both debug and release executables
+# 3. Build both Debug and Release executables
 cargo build
 cargo build --release
 
-# 4. Reset HorizonWorld_rust.wld from the read-only reference world if tests mutated it
+# 4. Reset HorizonWorld_rust.wld cleanly from read-only HorizonWorld.wld
 Copy-Item "C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld.wld" `
           "C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld_rust.wld" -Force
 
-# 5. Capture a live visual verification screenshot
-.\target\release\terraria_rust.exe --screenshot verification_surface.png
+# 5. Capture live gameplay verification screenshots
+.\target\release\terraria_rust.exe --screenshot screenshot_daytime_surface_fixed.png
+.\target\release\terraria_rust.exe --test-skeletron --screenshot screenshot_milestone9_magic_and_skeletron.png
 ```
