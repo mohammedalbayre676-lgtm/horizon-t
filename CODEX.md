@@ -1,6 +1,24 @@
 # CODEX.md — Terraria-Rust (Project Horizon-T) Master Technical Reference & Source Map
 
-## 1. Project Identity, Core Goal & The "Project Horizon" Philosophy
+## 1. Mandatory Onboarding & Codebase Mapping Protocol (DO THIS FIRST)
+
+Before writing, editing, or refactoring **any** code in this repository, you **MUST** complete this 5-step codebase mapping and verification phase:
+
+1. **Read Documentation & Architecture Map:**
+   - Read this entire `CODEX.md` file, `docs/progress/MILESTONES.md`, `docs/architecture.md`, `docs/rendering-design.md`, and `docs/reference-analysis.md`.
+2. **Map the 16 Workspace Crates & Entry Points:**
+   - Inspect `Cargo.toml` at the workspace root and trace how `apps/terraria_rust/src/main.rs` connects the 15 library crates (`core`, `asset_loader`, `world_format`, `world`, `lighting`, `liquids`, `physics`, `player`, `items`, `crafting`, `entities`, `combat`, `renderer`, `audio`, `networking`).
+   - Read the core module boundaries in `crates/renderer/src/world_renderer.rs`, `crates/world/src/{tile.rs, tile_framing.rs, interaction.rs, housing.rs, biome.rs}`, `crates/physics/src/collision.rs`, `crates/player/src/{player_state.rs, controller.rs}`, `crates/entities/src/{npc.rs, projectile.rs, manager.rs}`, and `crates/items/src/{registry.rs, inventory.rs, shop.rs}`.
+3. **Verify Baseline Build & Test Suite (135 Tests):**
+   - Run `cargo test --workspace` (or `.\cargo_env.ps1 test --workspace`) and confirm all 135 existing tests pass before touching any file.
+4. **Capture & Inspect a Baseline Gameplay Screenshot:**
+   - Run `.\target\release\terraria_rust.exe --screenshot baseline_check.png` and inspect the output image so you understand how the renderer currently draws the sky, trees, tiles, player layers, and HUD.
+5. **Produce an Internal Codebase Map & Execution Plan:**
+   - Summarize how your planned changes or new features fit into the existing structs, enums, IDs (`crates/core/src/ids.rs`), and `.xnb` asset tables (`crates/asset_loader/src/manager.rs`) without breaking any existing system.
+
+---
+
+## 2. Project Identity, Core Goal & The "Project Horizon" Philosophy
 
 **Terraria-Rust (Project Horizon-T)** is a 100% standalone, clean-room **Rust** reimplementation of **Terraria v1.4.5.0** (`.wld` format version 279+, build 1481).
 
