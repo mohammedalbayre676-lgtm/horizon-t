@@ -32,11 +32,208 @@ fn test_corrupt_tile_stream_out_of_bounds() {
 }
 
 #[test]
+fn boss_decoration_styles_and_directions_survive_tile_save_reload() {
+    use terraria_core::types::Direction;
+    use terraria_world::decorations::BossDecoration;
+    let map = WorldMap::new(32, 32);
+    for y in 0..32 {
+        for x in 0..32 {
+            let mut tile = Tile::EMPTY;
+            tile.wall_id = 4;
+            if y == 20 {
+                tile.set_active(true);
+                tile.tile_id = 1;
+            }
+            map.set_tile(TilePos::new(x, y), tile);
+        }
+    }
+    for (index, id) in [1361, 1362, 4925, 4926].into_iter().enumerate() {
+        let obj = BossDecoration::from_item(terraria_core::ids::ItemId(id)).unwrap();
+        assert!(obj.place(
+            &map,
+            TilePos::new(3 + index as i32 * 6, 19),
+            if index % 2 == 0 {
+                Direction::Left
+            } else {
+                Direction::Right
+            },
+            terraria_core::coords::WorldPos::new(0.0, 0.0),
+            terraria_core::coords::WorldPos::new(1.0, 1.0).0
+        ));
+    }
+    let important: Vec<_> = (0..700)
+        .map(terraria_world::tile_framing::is_frame_important)
+        .collect();
+    let mut bytes = Vec::new();
+    write_tiles(&mut bytes, &map, 32, 32, &important).unwrap();
+    let loaded = WorldMap::new(32, 32);
+    read_tiles(&mut Cursor::new(bytes), &loaded, 32, 32, &important).unwrap();
+    for y in 0..32 {
+        for x in 0..32 {
+            let pos = TilePos::new(x, y);
+            assert_eq!(map.get_tile(pos), loaded.get_tile(pos));
+        }
+    }
+}
+
+#[test]
 fn test_truncated_header_stream() {
     let truncated_data = vec![0x3B, 0x01, 0x00, 0x00, b'r', b'e']; // Cut off before magic finishes
     let mut cursor = Cursor::new(truncated_data);
     let result = FileFormatHeader::read(&mut cursor);
     assert!(matches!(result, Err(WorldFormatError::Io(_))));
+}
+
+#[test]
+fn coating_flags_survive_rle_roundtrip() {
+    let map = WorldMap::new(32, 32);
+    let mut tile = Tile::EMPTY;
+    tile.set_active(true);
+    tile.tile_id = 1;
+    tile._padding[0] = 0x1e; // invisible block/wall + fullbright block/wall
+    tile.wall_id = 1;
+    for y in 0..32 {
+        map.set_tile(TilePos::new(4, y), tile);
+    }
+    let mut bytes = Vec::new();
+    write_tiles(&mut bytes, &map, 32, 32, &[false; 2]).unwrap();
+    let loaded = WorldMap::new(32, 32);
+    read_tiles(&mut Cursor::new(bytes), &loaded, 32, 32, &[false; 2]).unwrap();
+    for y in 0..32 {
+        assert_eq!(loaded.get_tile(TilePos::new(4, y)).unwrap(), tile);
+    }
+}
+
+#[test]
+fn native_279_and_315_headers_keep_version_specific_layout() {
+    for version in [279, 283, 284, 301, 302, 315] {
+        let header = WorldHeader {
+            version,
+            max_tiles_x: 32,
+            max_tiles_y: 32,
+            shadow_orb_count: 2,
+            downed_boss_2: true,
+            invasion_type: 1,
+            invasion_size: 37,
+            invasion_size_start: 80,
+            ..Default::default()
+        };
+        let world = TerrariaWorld {
+            header,
+            map: WorldMap::new(32, 32),
+            chests: vec![],
+            signs: vec![],
+            entities: vec![],
+            town_npcs: vec![],
+            rooms: vec![],
+        };
+        let mut cursor = Cursor::new(Vec::new());
+        WorldStorage::save_full_seekable(&mut cursor, &world).unwrap();
+        cursor.set_position(0);
+        let loaded = WorldStorage::load_full_seekable(&mut cursor).unwrap();
+        assert_eq!(loaded.header.version, version);
+        assert_eq!(loaded.header.shadow_orb_count, 2);
+        assert_eq!(loaded.header.invasion_type, 1);
+        assert_eq!(loaded.header.invasion_size, 37);
+        assert_eq!(loaded.header.invasion_size_start, 80);
+    }
+}
+
+#[test]
+fn retail_world_preserves_unknown_header_and_auxiliary_sections_in_memory() {
+    let path = std::path::Path::new(
+        r"C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld.wld",
+    );
+    if !path.exists() {
+        return;
+    }
+    let original = std::fs::read(path).unwrap();
+    let mut cursor = Cursor::new(&original);
+    let format = FileFormatHeader::read(&mut cursor).unwrap();
+    cursor.set_position(0);
+    let mut world = WorldStorage::load_full_seekable(&mut cursor).unwrap();
+    assert!(
+        world.town_npcs.iter().any(|n| n.npc_type == 37),
+        "HorizonWorld Section 5 must parse Old Man (37)"
+    );
+    assert!(
+        world
+            .town_npcs
+            .iter()
+            .any(|n| n.npc_type == 22 && n.name == "Tanner"),
+        "HorizonWorld Section 5 must parse Guide (22) instead of trapping it in persistent_tail"
+    );
+    assert_eq!(
+        world.header.preserved_npcs.persistent_tail,
+        vec![0u8, 0u8],
+        "HorizonWorld Section 5 persistent_tail must contain only end sentinels"
+    );
+    let mut saved = Cursor::new(Vec::new());
+    WorldStorage::save_full_seekable(&mut saved, &world).unwrap();
+    saved.set_position(0);
+    let saved_format = FileFormatHeader::read(&mut saved).unwrap();
+    for section in [0, 4, 6, 8, 9] {
+        let before = &original[format.section_pointers[section] as usize
+            ..format.section_pointers[section + 1] as usize];
+        let after = &saved.get_ref()[saved_format.section_pointers[section] as usize
+            ..saved_format.section_pointers[section + 1] as usize];
+        assert_eq!(
+            before, after,
+            "Unmodified section {section} must remain byte-exact"
+        );
+    }
+    world.header.downed_boss_2 = true;
+    world.header.shadow_orb_count = 2;
+    world.header.invasion_size = 123;
+    world.header.downed_deerclops = true;
+    world.header.downed_moonlord = true;
+    let mut changed = Cursor::new(Vec::new());
+    WorldStorage::save_full_seekable(&mut changed, &world).unwrap();
+    changed.set_position(0);
+    let reloaded = WorldStorage::load_full_seekable(&mut changed).unwrap();
+    assert!(
+        reloaded.header.downed_boss_2
+            && reloaded.header.downed_deerclops
+            && reloaded.header.downed_moonlord
+    );
+    assert_eq!(reloaded.header.shadow_orb_count, 2);
+    assert_eq!(reloaded.header.invasion_size, 123);
+    assert_eq!(
+        reloaded.header.preserved_sections,
+        world.header.preserved_sections
+    );
+    assert_eq!(reloaded.town_npcs, world.town_npcs);
+
+    world.town_npcs.push(terraria_world_format::TownNpcRecord {
+        npc_type: 17,
+        name: "Harold".to_string(),
+        x: 33600.0,
+        y: 4800.0,
+        homeless: false,
+        home_x: 2100,
+        home_y: 300,
+    });
+    let mut with_merchant = Cursor::new(Vec::new());
+    WorldStorage::save_full_seekable(&mut with_merchant, &world).unwrap();
+    with_merchant.set_position(0);
+    let reloaded_with_merchant = WorldStorage::load_full_seekable(&mut with_merchant).unwrap();
+    assert_eq!(
+        reloaded_with_merchant.town_npcs.len(),
+        world.town_npcs.len()
+    );
+    assert!(reloaded_with_merchant
+        .town_npcs
+        .iter()
+        .any(|n| n.npc_type == 17 && n.name == "Harold"));
+    assert_eq!(
+        reloaded_with_merchant.header.preserved_npcs.persistent_tail,
+        vec![0u8, 0u8]
+    );
+    assert_eq!(
+        std::fs::read(path).unwrap(),
+        original,
+        "Reference file must never be written"
+    );
 }
 
 #[test]
@@ -329,4 +526,122 @@ fn test_world_storage_tempfile_roundtrip() {
 
     // Clean up temporary file
     let _ = std::fs::remove_file(file_path);
+}
+
+#[test]
+fn test_corrupt_tile_rle_type_3_returns_error() {
+    let map = WorldMap::new(4, 4);
+    let tile_frame_important = vec![false; 100];
+    let corrupt_data = vec![0xC0u8]; // flags1: rle_type == 3 (invalid)
+    let mut cursor = Cursor::new(corrupt_data);
+    let result = read_tiles(&mut cursor, &map, 4, 4, &tile_frame_important);
+    assert!(matches!(
+        result,
+        Err(WorldFormatError::CorruptTileData { x: 0, y: 0 })
+    ));
+}
+
+#[test]
+fn test_corrupt_tile_negative_rle_16_returns_error() {
+    let map = WorldMap::new(4, 4);
+    let tile_frame_important = vec![false; 100];
+    let corrupt_data = vec![0x80u8, 0xFF, 0xFF]; // flags1: rle_type == 2, run_len = -1i16
+    let mut cursor = Cursor::new(corrupt_data);
+    let result = read_tiles(&mut cursor, &map, 4, 4, &tile_frame_important);
+    assert!(matches!(
+        result,
+        Err(WorldFormatError::CorruptTileData { x: 0, y: 0 })
+    ));
+}
+
+#[test]
+fn test_section_5_homeless_despawn_v315_roundtrip() {
+    use std::io::Write;
+    use terraria_world_format::binary::{write_bool, write_string};
+    use terraria_world_format::preservation::PreservedNpcs;
+    use terraria_world_format::TownNpcRecord;
+
+    let mut sec5 = Vec::new();
+    // Shimmered NPCs: [22]
+    sec5.write_all(&1i32.to_le_bytes()).unwrap();
+    sec5.write_all(&22i32.to_le_bytes()).unwrap();
+
+    // NPC #1: Old Man (37), homelessDespawn = false
+    write_bool(&mut sec5, true).unwrap();
+    sec5.write_all(&37i32.to_le_bytes()).unwrap();
+    write_string(&mut sec5, "").unwrap();
+    sec5.write_all(&100.0f32.to_le_bytes()).unwrap();
+    sec5.write_all(&200.0f32.to_le_bytes()).unwrap();
+    write_bool(&mut sec5, false).unwrap();
+    sec5.write_all(&606i32.to_le_bytes()).unwrap();
+    sec5.write_all(&211i32.to_le_bytes()).unwrap();
+    sec5.write_u8(1).unwrap();
+    sec5.write_all(&0i32.to_le_bytes()).unwrap();
+    write_bool(&mut sec5, false).unwrap();
+
+    // NPC #2: Guide (22), homelessDespawn = true
+    write_bool(&mut sec5, true).unwrap();
+    sec5.write_all(&22i32.to_le_bytes()).unwrap();
+    write_string(&mut sec5, "Tanner").unwrap();
+    sec5.write_all(&300.0f32.to_le_bytes()).unwrap();
+    sec5.write_all(&400.0f32.to_le_bytes()).unwrap();
+    write_bool(&mut sec5, true).unwrap();
+    sec5.write_all(&2098i32.to_le_bytes()).unwrap();
+    sec5.write_all(&284i32.to_le_bytes()).unwrap();
+    sec5.write_u8(1).unwrap();
+    sec5.write_all(&2i32.to_le_bytes()).unwrap();
+    write_bool(&mut sec5, true).unwrap();
+
+    // End TownNPCs + 1 persistent mob + end persistent mobs
+    write_bool(&mut sec5, false).unwrap();
+    write_bool(&mut sec5, true).unwrap();
+    sec5.write_all(&400i32.to_le_bytes()).unwrap();
+    sec5.write_all(&500.0f32.to_le_bytes()).unwrap();
+    sec5.write_all(&600.0f32.to_le_bytes()).unwrap();
+    write_bool(&mut sec5, false).unwrap();
+
+    let (mut records, mut preserved) = PreservedNpcs::read(&sec5, CURRENT_WORLD_VERSION).unwrap();
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].npc_type, 37);
+    assert_eq!(records[1].npc_type, 22);
+    assert_eq!(records[1].name, "Tanner");
+    assert!(!preserved.homeless_despawn(37));
+    assert!(preserved.homeless_despawn(22));
+    assert_eq!(preserved.persistent_tail.len(), 1 + 1 + 4 + 4 + 4 + 1);
+
+    let mut unmodified = Vec::new();
+    preserved
+        .write(&mut unmodified, &records, CURRENT_WORLD_VERSION)
+        .unwrap();
+    assert_eq!(unmodified, sec5);
+
+    let mut cursor = Cursor::new(&sec5);
+    let direct = terraria_world_format::read_npcs(&mut cursor, CURRENT_WORLD_VERSION).unwrap();
+    assert_eq!(direct, records);
+
+    preserved.set_homeless_despawn(37, true);
+    records.push(TownNpcRecord {
+        npc_type: 17,
+        name: "Harold".to_string(),
+        x: 640.0,
+        y: 320.0,
+        homeless: false,
+        home_x: 40,
+        home_y: 20,
+    });
+
+    let mut updated = Vec::new();
+    preserved
+        .write(&mut updated, &records, CURRENT_WORLD_VERSION)
+        .unwrap();
+    let (reloaded, reloaded_preserved) =
+        PreservedNpcs::read(&updated, CURRENT_WORLD_VERSION).unwrap();
+    assert_eq!(reloaded, records);
+    assert!(reloaded_preserved.homeless_despawn(37));
+    assert!(reloaded_preserved.homeless_despawn(22));
+    assert!(!reloaded_preserved.homeless_despawn(17));
+    assert_eq!(
+        reloaded_preserved.persistent_tail,
+        preserved.persistent_tail
+    );
 }

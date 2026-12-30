@@ -2,8 +2,12 @@
 
 pub mod constants;
 pub mod coords;
+pub mod crafting_ui;
+pub mod difficulty;
 pub mod events;
 pub mod ids;
+pub mod journey_ui;
+pub mod menu_ui;
 pub mod types;
 
 pub mod prelude {
@@ -13,3 +17,4 @@ pub mod prelude {
     pub use crate::ids::*;
     pub use crate::types::*;
 }
+pub mod minimap;

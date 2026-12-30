@@ -37,16 +37,23 @@ impl AtlasRect {
         atlas_w: f32,
         atlas_h: f32,
     ) -> [f32; 4] {
-        let fx = (self.pixel_x as i32 + frame_x).max(0) as f32;
-        let fy = (self.pixel_y as i32 + frame_y).max(0) as f32;
-        let fw = frame_w as f32;
-        let fh = frame_h as f32;
+        // Malformed or unsupported saved frames must never sample another atlas entry.
+        let fw = frame_w.min(self.width);
+        let fh = frame_h.min(self.height);
+        let fx = (self.pixel_x + frame_x.clamp(0, (self.width - fw) as i32) as u32) as f32;
+        let fy = (self.pixel_y + frame_y.clamp(0, (self.height - fh) as i32) as u32) as f32;
+        let fw = fw as f32;
+        let fh = fh as f32;
+        // Sampling frame boundaries can select the transparent two-pixel stride
+        // at fractional camera positions. Keep both endpoints on texel centers.
+        let inset_x = (fw * 0.5).min(0.5);
+        let inset_y = (fh * 0.5).min(0.5);
 
         [
-            fx / atlas_w,
-            fy / atlas_h,
-            (fx + fw) / atlas_w,
-            (fy + fh) / atlas_h,
+            (fx + inset_x) / atlas_w,
+            (fy + inset_y) / atlas_h,
+            (fx + fw - inset_x) / atlas_w,
+            (fy + fh - inset_y) / atlas_h,
         ]
     }
 }
@@ -70,7 +77,7 @@ pub struct TextureAtlas {
 }
 
 impl TextureAtlas {
-    pub const DEFAULT_SIZE: u32 = 4096;
+    pub const DEFAULT_SIZE: u32 = 8192;
 
     pub fn new(size: u32) -> Self {
         let total_bytes = (size * size * 4) as usize;
@@ -235,11 +242,136 @@ impl TextureAtlas {
         Ok(rect)
     }
 
+    /// Rebuild before GPU upload, retaining every existing texture. Old UVs become
+    /// invalid only after the complete replacement has successfully fitted.
+    pub fn repack_with(&mut self, additions: Vec<(String, RgbaTexture)>) -> Result<(), AtlasError> {
+        let mut textures = Vec::with_capacity(self.entries.len() + additions.len());
+        for (name, rect) in &self.entries {
+            if name == "__white__" {
+                continue;
+            }
+            let mut pixels = Vec::with_capacity((rect.width * rect.height * 4) as usize);
+            for row in 0..rect.height {
+                let start = (((rect.pixel_y + row) * self.width + rect.pixel_x) * 4) as usize;
+                pixels.extend_from_slice(&self.pixels[start..start + (rect.width * 4) as usize]);
+            }
+            textures.push((
+                name.clone(),
+                RgbaTexture::new(rect.width, rect.height, pixels),
+            ));
+        }
+        for (name, texture) in additions {
+            if name != "__white__" && !self.entries.contains_key(&name) {
+                textures.push((name, texture));
+            }
+        }
+        textures.sort_by(|(a_name, a), (b_name, b)| {
+            b.height
+                .max(b.width)
+                .cmp(&a.height.max(a.width))
+                .then_with(|| {
+                    (u64::from(b.width) * u64::from(b.height))
+                        .cmp(&(u64::from(a.width) * u64::from(a.height)))
+                })
+                .then_with(|| a_name.cmp(b_name))
+        });
+        let mut packed = Self::new(self.width);
+        for (name, texture) in &textures {
+            packed.insert(name, texture)?;
+        }
+        *self = packed;
+        Ok(())
+    }
+
     pub fn get(&self, name: &str) -> Option<&AtlasRect> {
         self.entries.get(name)
     }
 
     pub fn white_rect(&self) -> AtlasRect {
         *self.entries.get("__white__").unwrap()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repacking_preserves_pixels_white_texels_and_atomic_failure() {
+        let mut atlas = TextureAtlas::new(128);
+        let pixels: Vec<_> = (0..36 * 20 * 4).map(|i| (i % 251) as u8).collect();
+        atlas
+            .insert("pattern", &RgbaTexture::new(36, 20, pixels.clone()))
+            .unwrap();
+        atlas
+            .repack_with(vec![(
+                "tall".into(),
+                RgbaTexture::new(20, 80, vec![127; 20 * 80 * 4]),
+            )])
+            .unwrap();
+        let r = *atlas.get("pattern").unwrap();
+        for row in 0..20usize {
+            let start = ((r.pixel_y as usize + row) * 128 + r.pixel_x as usize) * 4;
+            assert_eq!(
+                &atlas.pixels[start..start + 36 * 4],
+                &pixels[row * 36 * 4..(row + 1) * 36 * 4]
+            );
+        }
+        assert_eq!(&atlas.pixels[..16 * 4], &[255; 16 * 4]);
+        let saved_pixels = atlas.pixels.clone();
+        let saved_entries = atlas.entries.clone();
+        assert!(atlas
+            .repack_with(vec![(
+                "too_large".into(),
+                RgbaTexture::new(128, 128, vec![0; 128 * 128 * 4])
+            )])
+            .is_err());
+        assert_eq!(atlas.pixels, saved_pixels);
+        assert_eq!(atlas.entries, saved_entries);
+    }
+
+    #[test]
+    fn invalid_frames_never_sample_neighboring_atlas_assets() {
+        let mut atlas = TextureAtlas::new(128);
+        let r = atlas
+            .insert("small", &RgbaTexture::new(32, 32, vec![255; 32 * 32 * 4]))
+            .unwrap();
+        for (x, y, w, h) in [
+            (-100, -20, 16, 16),
+            (1000, 1000, 16, 16),
+            (20, 20, 100, 100),
+        ] {
+            let uv = r.sub_uv(x, y, w, h, 128.0, 128.0);
+            assert!(uv[0] >= r.u0 && uv[1] >= r.v0);
+            assert!(uv[2] <= r.u1 && uv[3] <= r.v1);
+        }
+        assert_eq!(
+            r.sub_uv(0, 0, 32, 32, 128.0, 128.0),
+            [
+                (r.pixel_x as f32 + 0.5) / 128.0,
+                (r.pixel_y as f32 + 0.5) / 128.0,
+                (r.pixel_x as f32 + 31.5) / 128.0,
+                (r.pixel_y as f32 + 31.5) / 128.0
+            ]
+        );
+    }
+
+    #[test]
+    fn frame_endpoints_never_select_the_neighboring_stride_padding() {
+        let mut atlas = TextureAtlas::new(128);
+        let rect = atlas
+            .insert("tiles", &RgbaTexture::new(36, 36, vec![255; 36 * 36 * 4]))
+            .unwrap();
+        let uv = rect.sub_uv(18, 18, 16, 16, 128.0, 128.0);
+        for step in 0..=100 {
+            let t = step as f32 / 100.0;
+            let x = ((uv[0] + (uv[2] - uv[0]) * t) * 128.0).floor() as u32;
+            let y = ((uv[1] + (uv[3] - uv[1]) * t) * 128.0).floor() as u32;
+            assert!((rect.pixel_x + 18..rect.pixel_x + 34).contains(&x));
+            assert!((rect.pixel_y + 18..rect.pixel_y + 34).contains(&y));
+        }
+        let single = rect.sub_uv(0, 0, 1, 1, 128.0, 128.0);
+        assert_eq!(single[0], single[2]);
+        assert_eq!(single[1], single[3]);
     }
 }

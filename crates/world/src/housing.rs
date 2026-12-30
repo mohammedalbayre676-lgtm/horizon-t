@@ -1,9 +1,9 @@
 //! Terraria-compatible housing validation, room size analysis, and occupancy management.
 
-use std::collections::{HashSet, VecDeque};
-use serde::{Deserialize, Serialize};
-use terraria_core::prelude::{NpcId, TilePos};
 use crate::world_map::WorldMap;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashSet, VecDeque};
+use terraria_core::prelude::{NpcId, TilePos};
 
 /// Result of querying a room's suitability for Town NPC habitation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,6 +17,8 @@ pub enum HousingSuitability {
     MissingTable,
     MissingWalls,
     MissingFloor,
+    Corrupted,
+    Graveyard,
     AlreadyOccupied { npc_name: String },
 }
 
@@ -30,17 +32,27 @@ impl HousingSuitability {
         match self {
             Self::Suitable(_) => "This is valid housing.".to_string(),
             Self::TooSmall { tiles } => {
-                format!("This room is too small (found {} tiles, need at least 60).", tiles)
+                format!(
+                    "This room is too small (found {} tiles, need at least 60).",
+                    tiles
+                )
             }
             Self::TooLarge { tiles } => {
-                format!("This room is too large (found {} tiles, maximum is 750).", tiles)
+                format!(
+                    "This room is too large (found {} tiles, maximum is 750).",
+                    tiles
+                )
             }
             Self::MissingDoor => "This room is missing a door!".to_string(),
             Self::MissingLight => "This room is missing a light source!".to_string(),
             Self::MissingComfort => "This room is missing a chair or comfort item!".to_string(),
             Self::MissingTable => "This room is missing a table or flat surface!".to_string(),
             Self::MissingWalls => "This room is missing valid background walls!".to_string(),
-            Self::MissingFloor => "This room is missing a solid floor block to stand on!".to_string(),
+            Self::MissingFloor => {
+                "This room is missing a solid floor block to stand on!".to_string()
+            }
+            Self::Corrupted => "This housing is corrupted.".to_string(),
+            Self::Graveyard => "This housing is in a graveyard.".to_string(),
             Self::AlreadyOccupied { npc_name } => {
                 format!("This room is already occupied by {}.", npc_name)
             }
@@ -95,7 +107,10 @@ impl HousingManager {
 
     /// Retrieves an assigned home tile for a given NPC.
     pub fn get_assigned_home(&self, npc_type: NpcId) -> Option<TilePos> {
-        self.assignments.iter().find(|a| a.npc_type == npc_type).map(|a| a.home_tile)
+        self.assignments
+            .iter()
+            .find(|a| a.npc_type == npc_type)
+            .map(|a| a.home_tile)
     }
 
     /// Checks if a given home tile is already assigned to any NPC.
@@ -109,6 +124,26 @@ impl HousingManager {
     /// Evicts an NPC from their housing.
     pub fn evict(&mut self, npc_type: NpcId) {
         self.assignments.retain(|a| a.npc_type != npc_type);
+    }
+}
+
+fn apply_housing_furniture(
+    tile: crate::tile::Tile,
+    has_door: &mut bool,
+    has_light: &mut bool,
+    has_comfort: &mut bool,
+    has_table: &mut bool,
+) {
+    if !tile.is_active() || tile.is_in_active() {
+        return;
+    }
+    match tile.tile_id {
+        4 | 33 | 49 | 372 => *has_light = true,
+        646 if tile.frame_x >= 0 && tile.frame_x < 18 && tile.frame_y == 0 => *has_light = true,
+        15 => *has_comfort = true,
+        14 | 18 => *has_table = true,
+        10 | 11 => *has_door = true,
+        _ => {}
     }
 }
 
@@ -154,21 +189,18 @@ pub fn validate_housing(world: &WorldMap, query_pos: TilePos) -> HousingSuitabil
         max_y = max_y.max(pos.y);
 
         if let Some(tile) = world.get_tile(pos) {
-            // Check background wall validity (wall_id > 0 and not natural unsafe dirt WallId 2)
-            if tile.wall_id == 0 || tile.wall_id == 2 {
+            if !crate::walls::is_safe_wall(tile.wall_id) {
                 missing_wall_count += 1;
             }
 
             // Check interior furniture
-            if tile.is_active() {
-                match tile.tile_id {
-                    4 => has_light = true,      // Torch
-                    15 => has_comfort = true,   // Chair
-                    14 | 18 => has_table = true,// Table or Work Bench
-                    10 | 11 => has_door = true, // Door
-                    _ => {}
-                }
-            }
+            apply_housing_furniture(
+                tile,
+                &mut has_door,
+                &mut has_light,
+                &mut has_comfort,
+                &mut has_table,
+            );
         }
 
         // Check 4 cardinal neighbors
@@ -188,7 +220,11 @@ pub fn validate_housing(world: &WorldMap, query_pos: TilePos) -> HousingSuitabil
 
             if let Some(neighbor_tile) = world.get_tile(neighbor) {
                 // Closed doors and solid blocks form room boundaries
-                if neighbor_tile.is_solid() || neighbor_tile.tile_id == 10 {
+                if neighbor_tile.is_solid()
+                    || (neighbor_tile.is_active()
+                        && !neighbor_tile.is_in_active()
+                        && neighbor_tile.tile_id == 10)
+                {
                     perimeter_blocks.insert(neighbor);
                     if neighbor_tile.tile_id == 10 || neighbor_tile.tile_id == 11 {
                         has_door = true;
@@ -196,7 +232,10 @@ pub fn validate_housing(world: &WorldMap, query_pos: TilePos) -> HousingSuitabil
                     continue;
                 }
                 // Platforms can also count as doors/entrances
-                if neighbor_tile.tile_id == 19 {
+                if neighbor_tile.is_active()
+                    && !neighbor_tile.is_in_active()
+                    && neighbor_tile.tile_id == 19
+                {
                     perimeter_blocks.insert(neighbor);
                     has_door = true;
                     continue;
@@ -222,18 +261,16 @@ pub fn validate_housing(world: &WorldMap, query_pos: TilePos) -> HousingSuitabil
     // Check boundary tiles for doors and items
     for p in &perimeter_blocks {
         if let Some(t) = world.get_tile(*p) {
-            if t.tile_id == 10 || t.tile_id == 11 || t.tile_id == 19 {
+            if t.is_active() && !t.is_in_active() && t.tile_id == 19 {
                 has_door = true;
             }
-            if t.tile_id == 4 {
-                has_light = true;
-            }
-            if t.tile_id == 15 {
-                has_comfort = true;
-            }
-            if t.tile_id == 14 || t.tile_id == 18 {
-                has_table = true;
-            }
+            apply_housing_furniture(
+                t,
+                &mut has_door,
+                &mut has_light,
+                &mut has_comfort,
+                &mut has_table,
+            );
         }
     }
 
@@ -259,7 +296,9 @@ pub fn validate_housing(world: &WorldMap, query_pos: TilePos) -> HousingSuitabil
             let air2 = TilePos::new(x, y - 1);
             let air3 = TilePos::new(x, y - 2);
 
-            let is_floor_solid = world.get_tile(floor_pos).is_some_and(|t| t.is_solid() && t.tile_id != 19);
+            let is_floor_solid = world
+                .get_tile(floor_pos)
+                .is_some_and(|t| t.is_solid() && t.tile_id != 19);
             let has_air_clearance = world.get_tile(air1).is_some_and(|t| !t.is_solid())
                 && world.get_tile(air2).is_some_and(|t| !t.is_solid())
                 && world.get_tile(air3).is_some_and(|t| !t.is_solid());
@@ -278,6 +317,13 @@ pub fn validate_housing(world: &WorldMap, query_pos: TilePos) -> HousingSuitabil
         Some(pos) => pos,
         None => return HousingSuitability::MissingFloor,
     };
+
+    if crate::biome::is_graveyard(world, standing_pos) {
+        return HousingSuitability::Graveyard;
+    }
+    if crate::biome::housing_evil_score(world, standing_pos) >= 300 {
+        return HousingSuitability::Corrupted;
+    }
 
     HousingSuitability::Suitable(RoomInfo {
         min_x,
@@ -308,13 +354,20 @@ mod tests {
         include_table: bool,
         valid_walls: bool,
     ) {
-        let wall = if valid_walls { WallId::WOOD } else { WallId::NONE };
+        let wall = if valid_walls {
+            WallId::WOOD
+        } else {
+            WallId::NONE
+        };
 
         // Build floor, ceiling, and walls
         for y in origin_y..=(origin_y + height) {
             for x in origin_x..=(origin_x + width) {
                 let mut tile = Tile::EMPTY;
-                let is_border = x == origin_x || x == origin_x + width || y == origin_y || y == origin_y + height;
+                let is_border = x == origin_x
+                    || x == origin_x + width
+                    || y == origin_y
+                    || y == origin_y + height;
 
                 if is_border {
                     tile.set_active(true);
@@ -426,6 +479,28 @@ mod tests {
     }
 
     #[test]
+    fn unsafe_evil_dungeon_and_cave_walls_do_not_make_valid_housing_but_safe_variants_do() {
+        for wall in [3, 7, 83, 187, 244, 246, 17, 269, 275, 78, 60] {
+            let world = WorldMap::new(100, 100);
+            build_test_house(&world, 20, 20, 10, 6, true, true, true, true, true);
+            for y in 20..=27 {
+                for x in 20..=31 {
+                    let pos = TilePos::new(x, y);
+                    let mut tile = world.get_tile(pos).unwrap();
+                    tile.wall_id = wall;
+                    world.set_tile(pos, tile);
+                }
+            }
+            let result = validate_housing(&world, TilePos::new(25, 23));
+            if crate::walls::is_safe_wall(wall) {
+                assert!(result.is_suitable(), "Wall {wall}: {result:?}");
+            } else {
+                assert_eq!(result, HousingSuitability::MissingWalls, "Wall {wall}");
+            }
+        }
+    }
+
+    #[test]
     fn test_house_too_small() {
         let world = WorldMap::new(100, 100);
         // 4x4 room (only 16-25 tiles total)
@@ -447,5 +522,144 @@ mod tests {
         manager.evict(NpcId::GUIDE);
         assert_eq!(manager.get_assigned_home(NpcId::GUIDE), None);
         assert_eq!(manager.get_occupant_at(home), None);
+    }
+
+    #[test]
+    fn actuated_light_and_platform_do_not_satisfy_housing() {
+        let world = WorldMap::new(100, 100);
+        build_test_house(&world, 20, 20, 10, 6, false, true, true, true, true);
+
+        // Place an actuated Platform (19) inside a sealed room: must NOT count as a door.
+        let mut platform = Tile::EMPTY;
+        platform.set_active(true);
+        platform.set_in_active(true);
+        platform.tile_id = 19;
+        platform.set_wall(WallId::WOOD);
+        world.set_tile(TilePos::new(22, 23), platform);
+        assert_eq!(
+            validate_housing(&world, TilePos::new(25, 23)),
+            HousingSuitability::MissingDoor
+        );
+
+        // Unactuate platform -> door satisfied; actuate Torch (25, 22) -> MissingLight.
+        platform.set_in_active(false);
+        world.set_tile(TilePos::new(22, 23), platform);
+        let torch_pos = TilePos::new(25, 22);
+        let mut torch = world.get_tile(torch_pos).unwrap();
+        torch.set_in_active(true);
+        world.set_tile(torch_pos, torch);
+        assert_eq!(
+            validate_housing(&world, TilePos::new(25, 23)),
+            HousingSuitability::MissingLight
+        );
+    }
+
+    #[test]
+    fn shadow_candle_counts_as_light_only_when_lit_and_unactuated() {
+        let world = WorldMap::new(100, 100);
+        build_test_house(&world, 20, 20, 10, 6, true, false, true, true, true);
+        let candle_pos = TilePos::new(25, 22);
+        let mut candle = Tile::EMPTY;
+        candle.set_active(true);
+        candle.tile_id = 646;
+        candle.frame_x = 0;
+        candle.frame_y = 0;
+        candle.set_wall(WallId::WOOD);
+        world.set_tile(candle_pos, candle);
+        assert!(validate_housing(&world, TilePos::new(25, 23)).is_suitable());
+
+        // Toggled off (frame_x = 18) does not provide housing light
+        candle.frame_x = 18;
+        world.set_tile(candle_pos, candle);
+        assert_eq!(
+            validate_housing(&world, TilePos::new(25, 23)),
+            HousingSuitability::MissingLight
+        );
+
+        // Lit but actuated does not provide housing light
+        candle.frame_x = 0;
+        candle.set_in_active(true);
+        world.set_tile(candle_pos, candle);
+        assert_eq!(
+            validate_housing(&world, TilePos::new(25, 23)),
+            HousingSuitability::MissingLight
+        );
+    }
+
+    #[test]
+    fn evil_housing_uses_sunflower_minus_40_and_shadow_candle_does_not_bypass() {
+        let world = WorldMap::new(240, 240);
+        build_test_house(&world, 100, 100, 10, 6, true, false, true, true, true);
+
+        // Lit Shadow Candle satisfies light, NOT Corruption housing bypass
+        let mut candle = Tile::EMPTY;
+        candle.set_active(true);
+        candle.tile_id = 646;
+        candle.frame_x = 0;
+        candle.frame_y = 0;
+        candle.set_wall(WallId::WOOD);
+        world.set_tile(TilePos::new(105, 102), candle);
+
+        let mut ebonstone = Tile::EMPTY;
+        ebonstone.set_active(true);
+        ebonstone.tile_id = 25;
+        for i in 0..330 {
+            world.set_tile(TilePos::new(130 + (i % 30), 90 + (i / 30)), ebonstone);
+        }
+        assert_eq!(
+            validate_housing(&world, TilePos::new(105, 103)),
+            HousingSuitability::Corrupted
+        );
+
+        // 1 unactuated Sunflower subtracts 40 -> 330 - 40 = 290 < 300 (Suitable)
+        let mut sunflower = Tile::EMPTY;
+        sunflower.set_active(true);
+        sunflower.tile_id = 27;
+        sunflower.frame_x = 0;
+        sunflower.frame_y = 0;
+        world.set_tile(TilePos::new(120, 100), sunflower);
+        assert!(validate_housing(&world, TilePos::new(105, 103)).is_suitable());
+
+        // +10 more Ebonstone -> 340 - 40 = 300 >= 300 (Corrupted)
+        for i in 330..340 {
+            world.set_tile(TilePos::new(130 + (i % 30), 90 + (i / 30)), ebonstone);
+        }
+        assert_eq!(
+            validate_housing(&world, TilePos::new(105, 103)),
+            HousingSuitability::Corrupted
+        );
+    }
+
+    #[test]
+    fn graveyard_tombstones_invalidate_housing_unless_mitigated_or_actuated() {
+        let world = WorldMap::new(240, 240);
+        build_test_house(&world, 100, 100, 10, 6, true, true, true, true, true);
+
+        let mut tomb = Tile::EMPTY;
+        tomb.set_active(true);
+        tomb.tile_id = 85;
+        for i in 0..28 {
+            world.set_tile(TilePos::new(120 + i, 100), tomb);
+        }
+        assert_eq!(
+            validate_housing(&world, TilePos::new(105, 103)),
+            HousingSuitability::Graveyard
+        );
+
+        // Actuating 1 Tombstone cell drops active count below 28
+        tomb.set_in_active(true);
+        world.set_tile(TilePos::new(120, 100), tomb);
+        assert!(validate_housing(&world, TilePos::new(105, 103)).is_suitable());
+
+        // Unactuate it, then mitigate with 1 Sunflower
+        tomb.set_in_active(false);
+        world.set_tile(TilePos::new(120, 100), tomb);
+        let mut sunflower = Tile::EMPTY;
+        sunflower.set_active(true);
+        sunflower.tile_id = 27;
+        sunflower.frame_x = 0;
+        sunflower.frame_y = 0;
+        world.set_tile(TilePos::new(118, 100), sunflower);
+        assert!(validate_housing(&world, TilePos::new(105, 103)).is_suitable());
     }
 }

@@ -57,13 +57,15 @@ pub fn get_tile_color(tile_id: TileId, tile_x: i32, tile_y: i32, animation_time:
             [0.98 * shimmer, 0.82 * shimmer, 0.18 * shimmer, 1.0]
         }
 
-        // Default / Unknown tile: deterministic earthy hue based on tile ID
+        // Default / Catalog tile: authentic Terraria 1.4.5.0 MapHelper RGB color across all 753 tiles
         _ => {
-            let id = tile_id.as_u16();
-            let r = ((id * 37) % 150 + 80) as f32 / 255.0;
-            let g = ((id * 59) % 150 + 80) as f32 / 255.0;
-            let b = ((id * 83) % 150 + 80) as f32 / 255.0;
-            [r, g, b, 1.0]
+            let [r, g, b] = terraria_world::map_colors::tile_map_rgb(tile_id.as_u16());
+            [
+                f32::from(r) / 255.0,
+                f32::from(g) / 255.0,
+                f32::from(b) / 255.0,
+                1.0,
+            ]
         }
     }
 }
@@ -86,13 +88,15 @@ pub fn get_wall_color(wall_id: WallId) -> [f32; 4] {
         WallId::DIRT_UNSAFE => [0.32, 0.22, 0.14, 1.0],
         // Wood Wall: darker warm tan
         WallId::WOOD => [0.38, 0.26, 0.15, 1.0],
-        // Default wall: dark shade
+        // Default / Catalog wall: authentic Terraria 1.4.5.0 MapHelper RGB color across all 367 walls
         _ => {
-            let id = wall_id.as_u16();
-            let r = ((id * 23) % 80 + 30) as f32 / 255.0;
-            let g = ((id * 41) % 80 + 30) as f32 / 255.0;
-            let b = ((id * 67) % 80 + 30) as f32 / 255.0;
-            [r, g, b, 1.0]
+            let [r, g, b] = terraria_world::map_colors::wall_map_rgb(wall_id.as_u16());
+            [
+                f32::from(r) / 255.0,
+                f32::from(g) / 255.0,
+                f32::from(b) / 255.0,
+                1.0,
+            ]
         }
     }
 }
@@ -151,5 +155,50 @@ mod tests {
 
         let water = get_liquid_color(LiquidType::Water);
         assert!(water[2] > water[0], "Water should be predominantly blue");
+    }
+
+    #[test]
+    fn test_map_helper_exact_rgb_fallback_for_all_753_tiles_and_367_walls() {
+        // Verify Chlorophyte Ore (211), Hellstone (58), Aetherium (659) resolve to exact MapHelper RGB
+        for tile_id in [58u16, 111, 211, 421, 659, 752] {
+            let [r, g, b] = terraria_world::map_colors::tile_map_rgb(tile_id);
+            let actual = get_tile_color(TileId(tile_id), 0, 0, 0.0);
+            assert_eq!(
+                actual,
+                [
+                    f32::from(r) / 255.0,
+                    f32::from(g) / 255.0,
+                    f32::from(b) / 255.0,
+                    1.0,
+                ],
+                "tile {tile_id} must match exact MapHelper RGB"
+            );
+        }
+        // Verify every tile 0..753 produces a finite opaque RGBA color
+        for tile_id in 0..753u16 {
+            let rgba = get_tile_color(TileId(tile_id), 3, 7, 0.0);
+            assert_eq!(rgba[3], 1.0);
+            assert!(rgba.iter().all(|c| c.is_finite() && *c >= 0.0));
+        }
+        // Verify catalog walls match exact MapHelper RGB
+        for wall_id in [7u16, 40, 80, 155, 250, 366] {
+            let [r, g, b] = terraria_world::map_colors::wall_map_rgb(wall_id);
+            let actual = get_wall_color(WallId(wall_id));
+            assert_eq!(
+                actual,
+                [
+                    f32::from(r) / 255.0,
+                    f32::from(g) / 255.0,
+                    f32::from(b) / 255.0,
+                    1.0,
+                ],
+                "wall {wall_id} must match exact MapHelper RGB"
+            );
+        }
+        for wall_id in 1..367u16 {
+            let rgba = get_wall_color(WallId(wall_id));
+            assert_eq!(rgba[3], 1.0);
+            assert!(rgba.iter().all(|c| c.is_finite() && *c >= 0.0));
+        }
     }
 }

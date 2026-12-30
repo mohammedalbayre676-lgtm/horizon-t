@@ -1,5 +1,11 @@
 # CODEX.md — Terraria-Rust (Project Horizon-T) Master Technical Reference & Source Map
 
+Current runtime mapping and verification are recorded in
+`docs/progress/CODEBASE_MAP_2026-11-03.md` and
+`docs/progress/MILESTONE10_PARITY_2026-11-04.md`. File sizes and older milestone
+descriptions below are historical inventory notes, not full retail-parity certification.
+The local reference world is format v315. Preserve existing Rust-owned saves during verification.
+
 ## 1. Mandatory Onboarding & Codebase Mapping Protocol (DO THIS FIRST)
 
 Before writing, editing, or refactoring **any** code in this repository, you **MUST** complete this 5-step codebase mapping and verification phase:
@@ -83,9 +89,9 @@ Yes — the project's exact philosophical and architectural model is **Project H
 Codex should use the following roadmap for all upcoming milestones (Milestones 10 – 16) to reach 100% Terraria 1.4.5.0 feature completion:
 
 - [ ] **Milestone 10: Evil Biomes (Corruption & Crimson), Shadow Orbs & Evil Bosses**
-  - **Shadow Orbs / Crimson Hearts (`Tile 31`):** Breaking 3 orbs with a hammer or explosives triggers world status messages and summons the biome boss; also triggers **Meteorite (`Tile 37`)** crash-landing events at night.
-  - **Eater of Worlds (`NPC 13, 14, 15`):** Multi-segment splitting worm boss (50 segments; killing a middle segment splits the worm into two independent worms with new heads/tails; drops *Shadow Scales* and *Demonite Ore*).
-  - **Brain of Cthulhu (`NPC 266`) & Creepers (`NPC 267`):** Teleporting Crimson boss with 20 orbiting Creeper minions in Phase 1 and four-image mirage clones in Phase 2 (drops *Tissue Samples* and *Crimtane Ore*).
+  - **Shadow Orbs / Crimson Hearts (`Tile 31`):** Breaking 3 orbs with a hammer or explosives triggers world status messages and summons the biome boss. Modern **Meteorite (`Tile 37`)** events require evil-boss defeat, with nighttime landing checks; orb destruction alone must not queue a meteor.
+  - **Eater of Worlds (`NPC 13, 14, 15`):** Multi-segment splitting worm boss (67 Classic/Journey or 72 Expert/Master segments; killing a middle segment splits the worm into independent worms with new heads/tails; drops *Shadow Scales* and *Demonite Ore*).
+  - **Brain of Cthulhu (`NPC 266`) & Creepers (`NPC 267`):** Teleporting Crimson boss with 20 Creepers in Phase 1 and three mirrored images plus the real boss in Expert/Master Phase 2 (drops *Tissue Samples* and *Crimtane Ore*).
   - **Corruption / Crimson Enemies:** *Eater of Souls*, *Devourer*, *Face Monster*, *Blood Crawler*, *Crimera*.
 - [ ] **Milestone 11: Jungle, Queen Bee, King Slime, Deerclops & Pre-Hardmode Invasions**
   - **King Slime (`NPC 50`):** Teleporting, size-scaling slime boss that spawns Blue/Spiked Slimes as it loses HP; summoned via *Slime Crown* or Slime Rain.
@@ -391,9 +397,8 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo build
 cargo build --release
 
-# 4. Reset HorizonWorld_rust.wld cleanly from read-only HorizonWorld.wld
-Copy-Item "C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld.wld" `
-          "C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld_rust.wld" -Force
+# 4. Check the read-only reference fingerprint. Never reset an existing Rust save for verification.
+Get-FileHash -LiteralPath "C:\Users\ستوديو طيبة\Documents\My Games\Terraria\Worlds\HorizonWorld.wld" -Algorithm SHA256
 
 # 5. Capture live gameplay verification screenshots
 .\target\release\terraria_rust.exe --screenshot screenshot_daytime_surface_fixed.png

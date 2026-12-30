@@ -13,6 +13,7 @@ members = [
     "crates/combat",
     "crates/crafting",
     "crates/networking",
+    "crates/net",
     "crates/audio",
     "crates/asset_loader",
     "crates/renderer",
@@ -51,6 +52,7 @@ terraria_entities = { path = "crates/entities" }
 terraria_combat = { path = "crates/combat" }
 terraria_crafting = { path = "crates/crafting" }
 terraria_networking = { path = "crates/networking" }
+terraria_net = { path = "crates/net" }
 terraria_audio = { path = "crates/audio" }
 terraria_asset_loader = { path = "crates/asset_loader" }
 terraria_renderer = { path = "crates/renderer" }

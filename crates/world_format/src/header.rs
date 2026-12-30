@@ -1,7 +1,9 @@
 //! Terraria .wld file header metadata, section table, and definitions.
 
+use crate::preservation::{PreservedHeader, PreservedNpcs, RecordingReader};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use terraria_core::prelude::TilePos;
 
@@ -40,16 +42,11 @@ impl Default for FileFormatHeader {
 }
 
 pub fn default_tile_frame_important() -> Vec<bool> {
-    let mut v = vec![false; 693];
-    for id in [
-        3, 4, 5, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 24, 26, 27, 28, 29, 31, 33, 34,
-        35, 36, 42, 55, 61, 71, 72, 73, 74, 78, 79, 82, 83, 84, 85, 105, 165, 185, 186, 187,
-    ] {
-        if id < v.len() {
-            v[id] = true;
-        }
-    }
-    v
+    // This default is for newly constructed runtime worlds. Loaded files retain
+    // their own bitmap verbatim. Cover the implemented framing table through 752.
+    (0..753)
+        .map(terraria_world::tile_framing::is_frame_important)
+        .collect()
 }
 
 impl FileFormatHeader {
@@ -216,6 +213,15 @@ pub struct WorldHeader {
     pub downed_fishron: bool,
     pub downed_cultist: bool,
     pub downed_moonlord: bool,
+    pub downed_tower_solar: bool,
+    pub downed_tower_vortex: bool,
+    pub downed_tower_nebula: bool,
+    pub downed_tower_stardust: bool,
+    pub tower_active_solar: bool,
+    pub tower_active_vortex: bool,
+    pub tower_active_nebula: bool,
+    pub tower_active_stardust: bool,
+    pub lunar_apocalypse_is_up: bool,
     pub downed_empress_of_light: bool,
     pub downed_queen_slime: bool,
     pub downed_deerclops: bool,
@@ -225,6 +231,12 @@ pub struct WorldHeader {
     pub saved_goblin: bool,
     pub saved_wizard: bool,
     pub saved_mech: bool,
+    #[serde(default)]
+    pub saved_angler: bool,
+    #[serde(default)]
+    pub angler_quest: i32,
+    #[serde(default)]
+    pub angler_who_finished_today: Vec<String>,
     pub downed_goblins: bool,
     pub downed_clown: bool,
     pub downed_frost: bool,
@@ -233,6 +245,13 @@ pub struct WorldHeader {
     pub spawn_meteor: bool,
     pub shadow_orb_count: u8,
     pub altar_count: i32,
+    pub after_party: bool,
+    pub invasion_delay: i32,
+    pub invasion_size: i32,
+    pub invasion_type: i32,
+    pub invasion_x: f64,
+    pub invasion_size_start: i32,
+    pub slime_rain_time: f64,
 
     // Weather & ores
     pub raining: bool,
@@ -249,6 +268,12 @@ pub struct WorldHeader {
     // Section table & importance bitfield
     pub section_pointers: Vec<i32>,
     pub tile_frame_important: Vec<bool>,
+    #[serde(skip)]
+    pub preserved_header: Option<PreservedHeader>,
+    #[serde(skip)]
+    pub preserved_sections: BTreeMap<usize, Vec<u8>>,
+    #[serde(skip)]
+    pub preserved_npcs: PreservedNpcs,
 }
 
 impl Default for WorldHeader {
@@ -315,6 +340,15 @@ impl Default for WorldHeader {
             downed_fishron: false,
             downed_cultist: false,
             downed_moonlord: false,
+            downed_tower_solar: false,
+            downed_tower_vortex: false,
+            downed_tower_nebula: false,
+            downed_tower_stardust: false,
+            tower_active_solar: false,
+            tower_active_vortex: false,
+            tower_active_nebula: false,
+            tower_active_stardust: false,
+            lunar_apocalypse_is_up: false,
             downed_empress_of_light: false,
             downed_queen_slime: false,
             downed_deerclops: false,
@@ -322,6 +356,9 @@ impl Default for WorldHeader {
             saved_goblin: false,
             saved_wizard: false,
             saved_mech: false,
+            saved_angler: false,
+            angler_quest: 0,
+            angler_who_finished_today: Vec::new(),
             downed_goblins: false,
             downed_clown: false,
             downed_frost: false,
@@ -330,6 +367,13 @@ impl Default for WorldHeader {
             spawn_meteor: false,
             shadow_orb_count: 0,
             altar_count: 0,
+            after_party: false,
+            invasion_delay: 0,
+            invasion_size: 0,
+            invasion_type: 0,
+            invasion_x: 0.0,
+            invasion_size_start: 0,
+            slime_rain_time: 0.0,
             raining: false,
             rain_time: 0,
             max_rain: 0.0,
@@ -342,6 +386,9 @@ impl Default for WorldHeader {
             gold_tier_ore: 8,
             section_pointers: vec![0; SECTION_POINTER_COUNT],
             tile_frame_important: default_tile_frame_important(),
+            preserved_header: None,
+            preserved_sections: BTreeMap::new(),
+            preserved_npcs: PreservedNpcs::default(),
         }
     }
 }
@@ -352,6 +399,11 @@ impl WorldHeader {
         reader: &mut R,
         format: &FileFormatHeader,
     ) -> Result<Self, WorldFormatError> {
+        let mut recording = RecordingReader {
+            inner: reader,
+            bytes: Vec::new(),
+        };
+        let reader = &mut recording;
         let v = format.version;
         let world_name = read_string(reader)?;
 
@@ -502,27 +554,42 @@ impl WorldHeader {
         let shadow_orb_count = reader.read_u8()?;
         let altar_count = reader.read_i32::<LittleEndian>()?;
         let hard_mode = read_bool(reader)?;
+        let tail_start = reader.bytes.len();
+        let mut offsets = BTreeMap::new();
+        macro_rules! tracked {
+            ($field:ident, $value:expr) => {{
+                offsets.insert(
+                    stringify!($field).to_string(),
+                    reader.bytes.len() - tail_start,
+                );
+                $value?
+            }};
+        }
 
         // Invasion delay, size, type, x (skip/read)
-        let _after_party = if v >= 257 { read_bool(reader)? } else { false };
-        let _invasion_delay = reader.read_i32::<LittleEndian>()?;
-        let _invasion_size = reader.read_i32::<LittleEndian>()?;
-        let _invasion_type = reader.read_i32::<LittleEndian>()?;
-        let _invasion_x = reader.read_f64::<LittleEndian>()?;
-        let _slime_rain_time = if v >= 118 {
-            reader.read_f64::<LittleEndian>()?
+        let after_party = if v >= 257 {
+            tracked!(after_party, read_bool(reader))
+        } else {
+            false
+        };
+        let invasion_delay = tracked!(invasion_delay, reader.read_i32::<LittleEndian>());
+        let invasion_size = tracked!(invasion_size, reader.read_i32::<LittleEndian>());
+        let invasion_type = tracked!(invasion_type, reader.read_i32::<LittleEndian>());
+        let invasion_x = tracked!(invasion_x, reader.read_f64::<LittleEndian>());
+        let slime_rain_time = if v >= 118 {
+            tracked!(slime_rain_time, reader.read_f64::<LittleEndian>())
         } else {
             0.0
         };
         let _sundial_cooldown = if v >= 113 { reader.read_u8()? } else { 0 };
 
-        let raining = read_bool(reader)?;
-        let rain_time = reader.read_i32::<LittleEndian>()?;
-        let max_rain = reader.read_f32::<LittleEndian>()?;
+        let raining = tracked!(raining, read_bool(reader));
+        let rain_time = tracked!(rain_time, reader.read_i32::<LittleEndian>());
+        let max_rain = tracked!(max_rain, reader.read_f32::<LittleEndian>());
 
-        let cobalt_tier_ore = reader.read_i32::<LittleEndian>()?;
-        let mythril_tier_ore = reader.read_i32::<LittleEndian>()?;
-        let adamantite_tier_ore = reader.read_i32::<LittleEndian>()?;
+        let cobalt_tier_ore = tracked!(cobalt_tier_ore, reader.read_i32::<LittleEndian>());
+        let mythril_tier_ore = tracked!(mythril_tier_ore, reader.read_i32::<LittleEndian>());
+        let adamantite_tier_ore = tracked!(adamantite_tier_ore, reader.read_i32::<LittleEndian>());
 
         // 8 background styles
         for _ in 0..8 {
@@ -536,6 +603,15 @@ impl WorldHeader {
         let mut downed_fishron = false;
         let mut downed_cultist = false;
         let mut downed_moonlord = false;
+        let mut downed_tower_solar = false;
+        let mut downed_tower_vortex = false;
+        let mut downed_tower_nebula = false;
+        let mut downed_tower_stardust = false;
+        let mut tower_active_solar = false;
+        let mut tower_active_vortex = false;
+        let mut tower_active_nebula = false;
+        let mut tower_active_stardust = false;
+        let mut lunar_apocalypse_is_up = false;
         let mut downed_empress_of_light = false;
         let mut downed_queen_slime = false;
         let mut downed_deerclops = false;
@@ -544,18 +620,25 @@ impl WorldHeader {
         let mut silver_tier_ore = 9;
         let mut gold_tier_ore = 8;
 
+        let mut angler_who_finished_today = Vec::new();
+        let mut saved_angler = false;
+        let mut angler_quest = 0;
+        let mut angler_finished_span = None;
         if v >= 95 {
+            let span_start = reader.bytes.len() - tail_start;
             let angler_finished_count = reader.read_i32::<LittleEndian>()?;
             for _ in 0..angler_finished_count {
-                let _ = read_string(reader)?;
+                angler_who_finished_today.push(read_string(reader)?);
             }
+            let span_end = reader.bytes.len() - tail_start;
+            angler_finished_span = Some((span_start, span_end));
         }
         if v >= 99 {
-            let _ = read_bool(reader)?;
-        } // saved_angler
+            saved_angler = tracked!(saved_angler, read_bool(reader));
+        }
         if v >= 101 {
-            let _ = reader.read_i32::<LittleEndian>()?;
-        } // angler_quest
+            angler_quest = tracked!(angler_quest, reader.read_i32::<LittleEndian>());
+        }
         if v >= 104 {
             let _ = read_bool(reader)?;
         } // saved_stylist
@@ -565,9 +648,11 @@ impl WorldHeader {
         if v >= 201 {
             let _ = read_bool(reader)?;
         } // saved_golfer
-        if v >= 107 {
-            let _ = reader.read_i32::<LittleEndian>()?;
-        } // invasion_size_start
+        let invasion_size_start = if v >= 107 {
+            tracked!(invasion_size_start, reader.read_i32::<LittleEndian>())
+        } else {
+            0
+        };
         if v >= 108 {
             let _ = reader.read_i32::<LittleEndian>()?;
         } // cultist_delay
@@ -584,10 +669,10 @@ impl WorldHeader {
         } // fast_forward_time_to_dawn
 
         if v >= 131 {
-            downed_fishron = read_bool(reader)?;
+            downed_fishron = tracked!(downed_fishron, read_bool(reader));
             let _downed_martians = read_bool(reader)?;
-            downed_cultist = read_bool(reader)?;
-            downed_moonlord = read_bool(reader)?;
+            downed_cultist = tracked!(downed_cultist, read_bool(reader));
+            downed_moonlord = tracked!(downed_moonlord, read_bool(reader));
             let _downed_halloween_king = read_bool(reader)?;
             let _downed_halloween_tree = read_bool(reader)?;
             let _downed_christmas_ice_queen = read_bool(reader)?;
@@ -596,15 +681,15 @@ impl WorldHeader {
         }
 
         if v >= 140 {
-            let _downed_tower_solar = read_bool(reader)?;
-            let _downed_tower_vortex = read_bool(reader)?;
-            let _downed_tower_nebula = read_bool(reader)?;
-            let _downed_tower_stardust = read_bool(reader)?;
-            let _tower_active_solar = read_bool(reader)?;
-            let _tower_active_vortex = read_bool(reader)?;
-            let _tower_active_nebula = read_bool(reader)?;
-            let _tower_active_stardust = read_bool(reader)?;
-            let _lunar_apocalypse_is_up = read_bool(reader)?;
+            downed_tower_solar = tracked!(downed_tower_solar, read_bool(reader));
+            downed_tower_vortex = tracked!(downed_tower_vortex, read_bool(reader));
+            downed_tower_nebula = tracked!(downed_tower_nebula, read_bool(reader));
+            downed_tower_stardust = tracked!(downed_tower_stardust, read_bool(reader));
+            tower_active_solar = tracked!(tower_active_solar, read_bool(reader));
+            tower_active_vortex = tracked!(tower_active_vortex, read_bool(reader));
+            tower_active_nebula = tracked!(tower_active_nebula, read_bool(reader));
+            tower_active_stardust = tracked!(tower_active_stardust, read_bool(reader));
+            lunar_apocalypse_is_up = tracked!(lunar_apocalypse_is_up, read_bool(reader));
         }
 
         if v >= 170 {
@@ -664,10 +749,10 @@ impl WorldHeader {
         }
 
         if v >= 216 {
-            copper_tier_ore = reader.read_i32::<LittleEndian>()?;
-            iron_tier_ore = reader.read_i32::<LittleEndian>()?;
-            silver_tier_ore = reader.read_i32::<LittleEndian>()?;
-            gold_tier_ore = reader.read_i32::<LittleEndian>()?;
+            copper_tier_ore = tracked!(copper_tier_ore, reader.read_i32::<LittleEndian>());
+            iron_tier_ore = tracked!(iron_tier_ore, reader.read_i32::<LittleEndian>());
+            silver_tier_ore = tracked!(silver_tier_ore, reader.read_i32::<LittleEndian>());
+            gold_tier_ore = tracked!(gold_tier_ore, reader.read_i32::<LittleEndian>());
         }
 
         if v >= 217 {
@@ -677,12 +762,12 @@ impl WorldHeader {
         }
 
         if v >= 223 {
-            downed_empress_of_light = read_bool(reader)?;
-            downed_queen_slime = read_bool(reader)?;
+            downed_empress_of_light = tracked!(downed_empress_of_light, read_bool(reader));
+            downed_queen_slime = tracked!(downed_queen_slime, read_bool(reader));
         }
 
         if v >= 240 {
-            downed_deerclops = read_bool(reader)?;
+            downed_deerclops = tracked!(downed_deerclops, read_bool(reader));
         }
 
         Ok(Self {
@@ -747,6 +832,15 @@ impl WorldHeader {
             downed_fishron,
             downed_cultist,
             downed_moonlord,
+            downed_tower_solar,
+            downed_tower_vortex,
+            downed_tower_nebula,
+            downed_tower_stardust,
+            tower_active_solar,
+            tower_active_vortex,
+            tower_active_nebula,
+            tower_active_stardust,
+            lunar_apocalypse_is_up,
             downed_empress_of_light,
             downed_queen_slime,
             downed_deerclops,
@@ -754,6 +848,9 @@ impl WorldHeader {
             saved_goblin,
             saved_wizard,
             saved_mech,
+            saved_angler,
+            angler_quest,
+            angler_who_finished_today,
             downed_goblins,
             downed_clown,
             downed_frost,
@@ -762,6 +859,13 @@ impl WorldHeader {
             spawn_meteor,
             shadow_orb_count,
             altar_count,
+            after_party,
+            invasion_delay,
+            invasion_size,
+            invasion_type,
+            invasion_x,
+            invasion_size_start,
+            slime_rain_time,
             raining,
             rain_time,
             max_rain,
@@ -774,6 +878,14 @@ impl WorldHeader {
             gold_tier_ore,
             section_pointers: format.section_pointers.clone(),
             tile_frame_important: format.tile_frame_important.clone(),
+            preserved_header: Some(PreservedHeader {
+                version: v as u32,
+                tail: reader.bytes[tail_start..].to_vec(),
+                offsets,
+                angler_finished_span,
+            }),
+            preserved_sections: BTreeMap::new(),
+            preserved_npcs: PreservedNpcs::default(),
         })
     }
 
@@ -800,10 +912,14 @@ impl WorldHeader {
         write_bool(writer, self.remix_world)?;
         write_bool(writer, self.no_traps_world)?;
         write_bool(writer, self.zenith_world)?;
-        write_bool(writer, self.skyblock_world)?;
+        if self.version >= 302 {
+            write_bool(writer, self.skyblock_world)?;
+        }
 
         writer.write_i64::<LittleEndian>(self.creation_time)?;
-        writer.write_i64::<LittleEndian>(self.last_played)?;
+        if self.version >= 284 {
+            writer.write_i64::<LittleEndian>(self.last_played)?;
+        }
         writer.write_u8(self.moon_type)?;
 
         for &val in &self.tree_x {
@@ -863,13 +979,17 @@ impl WorldHeader {
         writer.write_i32::<LittleEndian>(self.altar_count)?;
         write_bool(writer, self.hard_mode)?;
 
+        if let Some(preserved) = &self.preserved_header {
+            return preserved.write(self, writer);
+        }
+
         // Invasions
-        write_bool(writer, false)?; // after_party
-        writer.write_i32::<LittleEndian>(0)?; // invasion_delay
-        writer.write_i32::<LittleEndian>(0)?; // invasion_size
-        writer.write_i32::<LittleEndian>(0)?; // invasion_type
-        writer.write_f64::<LittleEndian>(0.0)?; // invasion_x
-        writer.write_f64::<LittleEndian>(0.0)?; // slime_rain_time
+        write_bool(writer, self.after_party)?;
+        writer.write_i32::<LittleEndian>(self.invasion_delay)?;
+        writer.write_i32::<LittleEndian>(self.invasion_size)?;
+        writer.write_i32::<LittleEndian>(self.invasion_type)?;
+        writer.write_f64::<LittleEndian>(self.invasion_x)?;
+        writer.write_f64::<LittleEndian>(self.slime_rain_time)?;
         writer.write_u8(0)?; // sundial_cooldown
 
         write_bool(writer, self.raining)?;
@@ -889,13 +1009,16 @@ impl WorldHeader {
         writer.write_f32::<LittleEndian>(0.0)?; // wind_speed
 
         // Angler completed
-        writer.write_i32::<LittleEndian>(0)?;
-        write_bool(writer, false)?; // saved_angler
-        writer.write_i32::<LittleEndian>(0)?; // angler_quest
+        writer.write_i32::<LittleEndian>(self.angler_who_finished_today.len() as i32)?;
+        for name in &self.angler_who_finished_today {
+            write_string(writer, name)?;
+        }
+        write_bool(writer, self.saved_angler)?;
+        writer.write_i32::<LittleEndian>(self.angler_quest)?;
         write_bool(writer, false)?; // saved_stylist
         write_bool(writer, false)?; // saved_tax_collector
         write_bool(writer, false)?; // saved_golfer
-        writer.write_i32::<LittleEndian>(0)?; // invasion_size_start
+        writer.write_i32::<LittleEndian>(self.invasion_size_start)?;
         writer.write_i32::<LittleEndian>(86400)?; // cultist_delay
         writer.write_i16::<LittleEndian>(0)?; // kill_count
         write_bool(writer, false)?; // fast_forward_time_to_dawn
@@ -912,9 +1035,15 @@ impl WorldHeader {
         write_bool(writer, false)?; // christmas_tree
 
         // Pillars
-        for _ in 0..9 {
-            write_bool(writer, false)?;
-        }
+        write_bool(writer, self.downed_tower_solar)?;
+        write_bool(writer, self.downed_tower_vortex)?;
+        write_bool(writer, self.downed_tower_nebula)?;
+        write_bool(writer, self.downed_tower_stardust)?;
+        write_bool(writer, self.tower_active_solar)?;
+        write_bool(writer, self.tower_active_vortex)?;
+        write_bool(writer, self.tower_active_nebula)?;
+        write_bool(writer, self.tower_active_stardust)?;
+        write_bool(writer, self.lunar_apocalypse_is_up)?;
 
         // Party
         write_bool(writer, false)?;

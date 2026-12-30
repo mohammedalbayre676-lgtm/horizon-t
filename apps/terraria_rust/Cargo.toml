@@ -20,6 +20,7 @@ terraria_crafting.workspace = true
 terraria_audio.workspace = true
 terraria_asset_loader.workspace = true
 terraria_networking.workspace = true
+terraria_net.workspace = true
 terraria_renderer.workspace = true
 glam.workspace = true
 winit = "0.29"
@@ -30,6 +31,7 @@ tracing-subscriber = "0.3"
 parking_lot.workspace = true
 crossbeam-channel.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
+getrandom = "0.4"
 
 [dev-dependencies]
 tempfile = "3"

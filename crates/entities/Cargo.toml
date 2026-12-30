@@ -10,5 +10,6 @@ terraria_core.workspace = true
 terraria_world.workspace = true
 terraria_physics.workspace = true
 terraria_items.workspace = true
+terraria_combat.workspace = true
 glam.workspace = true
 serde.workspace = true

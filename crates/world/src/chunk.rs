@@ -43,6 +43,8 @@ pub struct Chunk {
     pub dirty: ChunkDirtyFlags,
     #[serde(skip)]
     pub last_tick_modified: u64,
+    #[serde(skip)]
+    revision: u64,
 }
 
 mod serde_arrays {
@@ -97,6 +99,7 @@ impl Chunk {
             tiles: [Tile::EMPTY; CHUNK_AREA],
             dirty: ChunkDirtyFlags::ALL,
             last_tick_modified: 0,
+            revision: 0,
         }
     }
 
@@ -109,16 +112,33 @@ impl Chunk {
     #[inline]
     pub fn get_tile_mut(&mut self, lx: usize, ly: usize) -> &mut Tile {
         debug_assert!(lx < CHUNK_SIZE && ly < CHUNK_SIZE);
+        self.revision = self.revision.wrapping_add(1);
         &mut self.tiles[ly * CHUNK_SIZE + lx]
     }
 
     #[inline]
     pub fn set_tile(&mut self, lx: usize, ly: usize, tile: Tile) {
         debug_assert!(lx < CHUNK_SIZE && ly < CHUNK_SIZE);
-        self.tiles[ly * CHUNK_SIZE + lx] = tile;
+        let target = &mut self.tiles[ly * CHUNK_SIZE + lx];
+        if *target != tile {
+            *target = tile;
+            self.revision = self.revision.wrapping_add(1);
+        }
         self.dirty.mesh = true;
         self.dirty.lighting = true;
         self.dirty.disk_save = true;
+    }
+
+    /// Change counter used by terrain streaming. Direct mutable access also advances it.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Apply a validated full chunk and invalidate its render and lighting data.
+    pub fn replace_tiles(&mut self, tiles: &[Tile; CHUNK_AREA]) {
+        self.tiles = *tiles;
+        self.revision = self.revision.wrapping_add(1);
+        self.dirty = ChunkDirtyFlags::ALL;
     }
 
     #[inline]

@@ -40,7 +40,7 @@ pub struct Tile {
     pub tile_color: u8,
     /// Background wall paint color [0..30].
     pub wall_color: u8,
-    /// 2-byte alignment padding for 16-byte struct size.
+    /// Byte 0 preserves the world-format coating flags; byte 1 is reserved alignment storage.
     pub _padding: [u8; 2],
 }
 
@@ -125,6 +125,7 @@ impl Tile {
             | 12 // Heart Crystal
             | 13 // Bottles / alchemy
             | 14 | 15 | 16 | 17 | 18 // Tables, Chairs, Anvils, Furnaces, Work Benches
+            | 19 // Platforms (solid-top only)
             | 20 // Saplings
             | 21 | 467 // Chests
             | 24 // Corrupt plants
@@ -132,15 +133,35 @@ impl Tile {
             | 27 // Sunflower
             | 28 // Pots
             | 31 // Shadow Orb / Crimson Heart
-            | 32 | 51 | 52 | 61 | 62 | 71 | 73 | 74 | 80 | 82 | 83 | 84 // Vines, Cobwebs, Tall plants, Cactus, Herbs
+            | 32 | 51 | 52 | 61 | 62 | 69 | 71 | 73 | 74 | 80 | 82 | 83 | 84 // Vines, Cobwebs, Tall plants, Thorns, Cactus, Herbs
             | 33 | 34 | 35 | 36 | 42 | 49 | 50 // Candles, Chandeliers, Lanterns, Books
-            | 77 | 79 | 81 | 85..=106 | 135..=138 | 141 // Furniture, Statues, Banners, Traps/Switches
+            | 77 | 79 | 81 | 85..=106 | 114 | 129 | 132..=138 | 141..=144 // Furniture, Statues, Banners, Tinkerer's Workshop, Crystal Shards, Hardmode Forge/Anvil, Mechanisms & Pumps
             | 165 | 167 | 178 | 184 | 185 | 186 | 187 // Stalactites, Ambient rocks, bushes & piles
-            | 215 | 219 | 227 | 231 | 233 | 237 | 240..=246 // Campfires, Dye plants, Jungle plants, Trophies/Paintings
-            | 324 | 349 | 354 | 355 | 373..=377 | 382 // Beach shells, Statues, Water drips, Vines
+            | 213 | 215 | 219 | 220 | 227 | 228 | 231 | 233 | 236 | 237 | 238 | 240..=246 // Rope, Campfires, Solidifier, Dye plants, Dye Vat, Larva, Life Fruit, Lihzahrd Altar, Plantera's Bulb, Trophies/Paintings
+            | 314 | 324 | 349 | 354 | 355 | 372..=377 | 380 | 382 | 405 // Minecart Track, Peace Candle, Beach shells, Statues, Water drips, Planter Boxes, Vines, Fireplace
             | 443 | 444 | 461 | 469 | 484 | 485 | 488 | 506 // Geysers, Bee hives, Rolling cacti, Potted plants
-            | 518 | 519 | 528..=530 | 549 | 571 | 637 // Lily pads, Cattails, Oasis plants, Bamboo
+            | 518 | 519 | 528..=530 | 549 | 571 | 597 | 617 | 637 | 646 // Lily pads, Cattails, Oasis plants, Relics, Bamboo, Pylons, Shadow Candle
         )
+    }
+
+    /// Returns true if this tile provides a top surface (`tileSolidTop`) that entities or
+    /// tabletop objects can rest on, covering all 80 canonical Terraria 1.4.5.0 top-solid tiles
+    /// (Platforms, Planter Boxes, Tables, Work Benches, Anvils, Bookcases, Dressers, Pianos,
+    /// Metal Bars, Fishing Crates, Fireplaces, and Critter Cages).
+    #[inline]
+    pub fn is_solid_top(&self) -> bool {
+        self.is_active()
+            && !self.is_in_active()
+            && crate::tile_flags_catalog::tile_flag_is_solid_top(self.tile_id)
+    }
+
+    /// Returns true if this tile can support floor-standing furniture (solid blocks, Platforms,
+    /// or Planter Boxes) with an unsloped top face.
+    #[inline]
+    pub fn supports_floor_furniture(&self) -> bool {
+        self.slope() == SlopeType::None
+            && (self.is_solid()
+                || (self.is_active() && !self.is_in_active() && matches!(self.tile_id, 19 | 380)))
     }
 
     #[inline]
@@ -220,6 +241,250 @@ impl Tile {
             self.wire_flags |= 0b0001;
         } else {
             self.wire_flags &= !0b0001;
+        }
+    }
+
+    #[inline]
+    pub fn set_wire_green(&mut self, wire: bool) {
+        if wire {
+            self.wire_flags |= 0b0010;
+        } else {
+            self.wire_flags &= !0b0010;
+        }
+    }
+
+    #[inline]
+    pub fn set_wire_blue(&mut self, wire: bool) {
+        if wire {
+            self.wire_flags |= 0b0100;
+        } else {
+            self.wire_flags &= !0b0100;
+        }
+    }
+
+    #[inline]
+    pub fn set_wire_yellow(&mut self, wire: bool) {
+        if wire {
+            self.wire_flags |= 0b1000;
+        } else {
+            self.wire_flags &= !0b1000;
+        }
+    }
+
+    #[inline]
+    pub fn has_actuator(&self) -> bool {
+        (self.flags & TileFlags::ACTUATOR) != 0
+    }
+
+    #[inline]
+    pub fn set_actuator(&mut self, actuator: bool) {
+        if actuator {
+            self.flags |= TileFlags::ACTUATOR;
+        } else {
+            self.flags &= !TileFlags::ACTUATOR;
+        }
+    }
+
+    /// Returns true if Echo Coating (`flags4 & 0x02`) is applied to the foreground block.
+    #[inline]
+    pub fn invisible_block(&self) -> bool {
+        (self._padding[0] & 0x02) != 0
+    }
+
+    /// Sets or clears Echo Coating (`flags4 & 0x02`) on the foreground block.
+    #[inline]
+    pub fn set_invisible_block(&mut self, invisible: bool) {
+        if invisible {
+            self._padding[0] |= 0x02;
+        } else {
+            self._padding[0] &= !0x02;
+        }
+    }
+
+    /// Returns true if Echo Coating (`flags4 & 0x04`) is applied to the background wall.
+    #[inline]
+    pub fn invisible_wall(&self) -> bool {
+        (self._padding[0] & 0x04) != 0
+    }
+
+    /// Sets or clears Echo Coating (`flags4 & 0x04`) on the background wall.
+    #[inline]
+    pub fn set_invisible_wall(&mut self, invisible: bool) {
+        if invisible {
+            self._padding[0] |= 0x04;
+        } else {
+            self._padding[0] &= !0x04;
+        }
+    }
+
+    /// Returns true if Illuminant Coating (`flags4 & 0x08`) is applied to the foreground block.
+    #[inline]
+    pub fn fullbright_block(&self) -> bool {
+        (self._padding[0] & 0x08) != 0
+    }
+
+    /// Sets or clears Illuminant Coating (`flags4 & 0x08`) on the foreground block.
+    #[inline]
+    pub fn set_fullbright_block(&mut self, fullbright: bool) {
+        if fullbright {
+            self._padding[0] |= 0x08;
+        } else {
+            self._padding[0] &= !0x08;
+        }
+    }
+
+    /// Returns true if Illuminant Coating (`flags4 & 0x10`) is applied to the background wall.
+    #[inline]
+    pub fn fullbright_wall(&self) -> bool {
+        (self._padding[0] & 0x10) != 0
+    }
+
+    /// Sets or clears Illuminant Coating (`flags4 & 0x10`) on the background wall.
+    #[inline]
+    pub fn set_fullbright_wall(&mut self, fullbright: bool) {
+        if fullbright {
+            self._padding[0] |= 0x10;
+        } else {
+            self._padding[0] &= !0x10;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn platforms_and_non_solid_furniture_are_excluded_from_is_solid_while_bars_remain_solid() {
+        for non_solid in [19u16, 114, 372, 380, 405] {
+            let mut tile = Tile::EMPTY;
+            tile.set_active(true);
+            tile.tile_id = non_solid;
+            assert!(!tile.is_solid(), "Tile {non_solid} must not be solid");
+        }
+
+        let mut platform = Tile::EMPTY;
+        platform.set_active(true);
+        platform.tile_id = TileId::PLATFORMS.0;
+        assert!(!platform.is_solid());
+        assert!(platform.is_solid_top());
+        assert!(platform.supports_floor_furniture());
+        platform.set_in_active(true);
+        assert!(!platform.is_solid_top());
+        assert!(!platform.supports_floor_furniture());
+
+        let mut bar = Tile::EMPTY;
+        bar.set_active(true);
+        bar.tile_id = 239;
+        assert!(bar.is_solid());
+        assert!(bar.is_solid_top());
+
+        let mut stone = Tile::EMPTY;
+        stone.set_active(true);
+        stone.tile_id = 1;
+        assert!(stone.is_solid());
+        assert!(stone.supports_floor_furniture());
+        stone.set_slope(SlopeType::HalfBrick);
+        assert!(!stone.supports_floor_furniture());
+    }
+
+    #[test]
+    fn test_m11_solid_and_non_solid_tile_rules() {
+        for non_solid in [69u16, 86, 114, 220, 228, 231, 243] {
+            let mut tile = Tile::EMPTY;
+            tile.set_active(true);
+            tile.tile_id = non_solid;
+            assert!(!tile.is_solid(), "Tile {non_solid} must be non-solid");
+        }
+        for solid in [225u16, 229, 230, 383] {
+            let mut tile = Tile::EMPTY;
+            tile.set_active(true);
+            tile.tile_id = solid;
+            assert!(tile.is_solid(), "Tile {solid} must be solid");
+        }
+    }
+
+    #[test]
+    fn test_m12_solid_and_non_solid_tile_rules() {
+        for non_solid in [77u16, 133, 134] {
+            let mut tile = Tile::EMPTY;
+            tile.set_active(true);
+            tile.tile_id = non_solid;
+            assert!(!tile.is_solid(), "Tile {non_solid} must be non-solid");
+        }
+        for solid in [58u16, 107, 108, 109, 111, 112, 117, 221, 222, 223] {
+            let mut tile = Tile::EMPTY;
+            tile.set_active(true);
+            tile.tile_id = solid;
+            assert!(tile.is_solid(), "Tile {solid} must be solid");
+        }
+    }
+
+    #[test]
+    fn test_m13_wire_and_actuator_flags() {
+        let mut tile = Tile::EMPTY;
+        assert!(!tile.has_wire_red());
+        assert!(!tile.has_wire_green());
+        assert!(!tile.has_wire_blue());
+        assert!(!tile.has_wire_yellow());
+        assert!(!tile.has_actuator());
+
+        tile.set_wire_red(true);
+        tile.set_wire_green(true);
+        tile.set_wire_blue(true);
+        tile.set_wire_yellow(true);
+        tile.set_actuator(true);
+
+        assert!(tile.has_wire_red());
+        assert!(tile.has_wire_green());
+        assert!(tile.has_wire_blue());
+        assert!(tile.has_wire_yellow());
+        assert!(tile.has_actuator());
+        assert_eq!(tile.wire_flags, 0b1111);
+        assert_eq!(tile.flags & TileFlags::ACTUATOR, TileFlags::ACTUATOR);
+
+        tile.set_wire_red(false);
+        tile.set_wire_blue(false);
+        tile.set_actuator(false);
+        assert!(!tile.has_wire_red());
+        assert!(tile.has_wire_green());
+        assert!(!tile.has_wire_blue());
+        assert!(tile.has_wire_yellow());
+        assert!(!tile.has_actuator());
+        assert_eq!(tile.wire_flags, 0b1010);
+    }
+
+    #[test]
+    fn test_coating_flags_and_non_solid_overhaul_tiles() {
+        let mut tile = Tile::EMPTY;
+        assert!(!tile.invisible_block());
+        assert!(!tile.invisible_wall());
+        assert!(!tile.fullbright_block());
+        assert!(!tile.fullbright_wall());
+
+        tile.set_invisible_block(true);
+        tile.set_invisible_wall(true);
+        tile.set_fullbright_block(true);
+        tile.set_fullbright_wall(true);
+        assert_eq!(tile._padding[0], 0x1e);
+        assert!(tile.invisible_block());
+        assert!(tile.invisible_wall());
+        assert!(tile.fullbright_block());
+        assert!(tile.fullbright_wall());
+
+        tile.set_fullbright_block(false);
+        tile.set_invisible_wall(false);
+        assert_eq!(tile._padding[0], 0x12);
+        assert!(!tile.fullbright_block());
+        assert!(!tile.invisible_wall());
+        assert!(tile.invisible_block());
+        assert!(tile.fullbright_wall());
+
+        for non_solid in [129u16, 236, 238, 597] {
+            let mut t = Tile::EMPTY;
+            t.set_active(true);
+            t.tile_id = non_solid;
+            assert!(!t.is_solid(), "Tile {non_solid} must be non-solid");
         }
     }
 }

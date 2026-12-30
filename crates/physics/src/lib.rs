@@ -5,5 +5,5 @@ pub mod collision;
 
 pub mod prelude {
     pub use crate::body::PhysicsBody;
-    pub use crate::collision::CollisionSolver;
+    pub use crate::collision::{CollisionSolver, CollisionStepResult};
 }

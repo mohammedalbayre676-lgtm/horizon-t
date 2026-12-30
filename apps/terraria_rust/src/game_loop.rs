@@ -33,6 +33,13 @@ impl GameTime {
         Self::default()
     }
 
+    /// Discard wall-clock time spent in a local pause/menu without advancing ticks.
+    pub fn pause_frame(&mut self) -> f32 {
+        self.last_frame_time = Instant::now();
+        self.accumulator = 0.0;
+        1.0
+    }
+
     #[allow(dead_code)]
     #[inline]
     pub fn elapsed_seconds(&self) -> f32 {
@@ -78,5 +85,22 @@ impl GameTime {
             self.accumulator -= FIXED_DELTA_TIME;
         }
         self.accumulator / FIXED_DELTA_TIME
+    }
+}
+
+#[cfg(test)]
+mod pause_tests {
+    use super::*;
+    #[test]
+    fn paused_time_does_not_accumulate_or_advance_simulation() {
+        let mut clock = GameTime::new();
+        clock.tick_count = 20;
+        clock.accumulator = FIXED_DELTA_TIME * 0.75;
+        clock.last_frame_time = Instant::now() - std::time::Duration::from_secs(10);
+        assert_eq!(clock.pause_frame(), 1.0);
+        assert_eq!(clock.tick_count, 20);
+        assert_eq!(clock.accumulator, 0.0);
+        clock.step_simulated_frame(FIXED_DELTA_TIME, |_| {});
+        assert_eq!(clock.tick_count, 21);
     }
 }

@@ -12,5 +12,8 @@ Thumbs.db
 Content/
 *.xnb
 *.png
+!docs/images/*.png
 *.wld.bak
 cargo_env.ps1
+user_data/
+handoff*.md

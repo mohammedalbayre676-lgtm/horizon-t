@@ -2,26 +2,28 @@
 
 pub mod binary;
 pub mod chests;
+pub mod creative;
 pub mod entities;
 pub mod header;
+pub mod preservation;
 pub mod safe_save;
 pub mod signs;
 pub mod tiles;
 
+use crate::binary::{read_bool, read_string};
 use byteorder::{LittleEndian, ReadBytesExt, WriteBytesExt};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::io::{self, BufReader, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use thiserror::Error;
-use crate::binary::{read_bool, read_string, write_bool, write_string};
 
 pub use chests::{Chest, ChestItem};
 pub use entities::{TileEntity, TileEntityData};
 pub use header::{
     FileFormatHeader, WorldHeader, CURRENT_WORLD_VERSION, FILE_TYPE_WORLD, RELOGIC_MAGIC,
 };
-pub use safe_save::{SafeSaveError, SafeWorldSaver};
+pub use safe_save::{SafeSaveError, SafeWorldSaver, WorldSessionLock};
 pub use signs::Sign;
 pub use tiles::{read_tiles, write_tiles};
 
@@ -104,6 +106,28 @@ impl WorldStorage {
         Self::load_full_seekable(&mut reader)
     }
 
+    /// Load world metadata for selection without decoding its tile map.
+    pub fn load_header_from_file(path: &Path) -> Result<WorldHeader, WorldFormatError> {
+        let mut reader = BufReader::new(File::open(path)?);
+        let format = FileFormatHeader::read(&mut reader)?;
+        Self::load_world_header(&mut reader, &format)
+    }
+
+    fn load_world_header<R: Read + Seek>(
+        reader: &mut R,
+        format: &FileFormatHeader,
+    ) -> Result<WorldHeader, WorldFormatError> {
+        let bytes = read_section_bytes(reader, format, 0)?;
+        let mut header_reader = Cursor::new(&bytes);
+        let mut header = WorldHeader::read_section_1(&mut header_reader, format)?;
+        if let Some(preserved) = &mut header.preserved_header {
+            preserved
+                .tail
+                .extend_from_slice(&bytes[header_reader.position() as usize..]);
+        }
+        Ok(header)
+    }
+
     /// Deserializes a complete TerrariaWorld from a seekable reader using section pointers.
     pub fn load_full_seekable<R: Read + Seek>(
         reader: &mut R,
@@ -111,13 +135,13 @@ impl WorldStorage {
         // 1. Read container header and pointer table
         let format_header = FileFormatHeader::read(reader)?;
 
-        // 2. Read Section 1 (World Metadata) - Pointer[0] in vanilla Terraria
-        if let Some(&sec1_pos) = format_header.section_pointers.first() {
-            if sec1_pos > 0 {
-                reader.seek(SeekFrom::Start(sec1_pos as u64))?;
-            }
+        let mut header = Self::load_world_header(reader, &format_header)?;
+        for section in [6, 8, 9] {
+            header.preserved_sections.insert(
+                section,
+                read_section_bytes(reader, &format_header, section)?,
+            );
         }
-        let header = WorldHeader::read_section_1(reader, &format_header)?;
 
         // 3. Allocate WorldMap
         let map = WorldMap::new(header.max_tiles_x as usize, header.max_tiles_y as usize);
@@ -164,7 +188,11 @@ impl WorldStorage {
         let town_npcs = if let Some(&sec5_pos) = format_header.section_pointers.get(4) {
             if sec5_pos > 0 {
                 reader.seek(SeekFrom::Start(sec5_pos as u64))?;
-                read_npcs(reader, header.version)?
+                let bytes = read_section_bytes(reader, &format_header, 4)?;
+                let (records, preserved) =
+                    preservation::PreservedNpcs::read(&bytes, header.version)?;
+                header.preserved_npcs = preserved;
+                records
             } else {
                 Vec::new()
             }
@@ -264,14 +292,19 @@ impl WorldStorage {
         Ok(())
     }
 
-    /// Saves a complete TerrariaWorld to a file.
+    /// Saves a complete TerrariaWorld to a file, flushing buffers and syncing to disk.
     pub fn save_full_to_file<P: AsRef<Path>>(
         path: P,
         world_data: &TerrariaWorld,
     ) -> Result<(), WorldFormatError> {
         let file = File::create(path)?;
         let mut writer = BufWriter::new(file);
-        Self::save_full_seekable(&mut writer, world_data)
+        Self::save_full_seekable(&mut writer, world_data)?;
+        let file = writer
+            .into_inner()
+            .map_err(|err| WorldFormatError::Io(err.into_error()))?;
+        file.sync_all()?;
+        Ok(())
     }
 
     /// Serializes a complete TerrariaWorld to a seekable writer, writing section pointers accurately.
@@ -317,28 +350,11 @@ impl WorldStorage {
 
         // 6. Section 5 (NPCs) - Pointer[4]
         pointers[4] = writer.stream_position()? as i32;
-        if world_data.header.version >= 268 {
-            writer.write_i32::<LittleEndian>(0)?; // shimmer count
-        }
-        for npc in &world_data.town_npcs {
-            write_bool(writer, true)?;
-            if world_data.header.version >= 190 {
-                writer.write_i32::<LittleEndian>(npc.npc_type)?;
-            }
-            write_string(writer, &npc.name)?;
-            writer.write_f32::<LittleEndian>(npc.x)?;
-            writer.write_f32::<LittleEndian>(npc.y)?;
-            write_bool(writer, npc.homeless)?;
-            writer.write_i32::<LittleEndian>(npc.home_x)?;
-            writer.write_i32::<LittleEndian>(npc.home_y)?;
-            if world_data.header.version >= 213 {
-                writer.write_all(&[0u8])?; // variation bitmask (0 = normal)
-            }
-        }
-        // End of town NPCs (false boolean)
-        write_bool(writer, false)?;
-        // End of persistent NPCs (false boolean)
-        write_bool(writer, false)?;
+        world_data.header.preserved_npcs.write(
+            writer,
+            &world_data.town_npcs,
+            world_data.header.version,
+        )?;
 
         // 7. Section 6 (Tile Entities) - Pointer[5]
         pointers[5] = writer.stream_position()? as i32;
@@ -346,7 +362,11 @@ impl WorldStorage {
 
         // 8. Sections 7 (Pressure plates)
         pointers[6] = writer.stream_position()? as i32;
-        writer.write_i32::<LittleEndian>(0)?;
+        if let Some(bytes) = world_data.header.preserved_sections.get(&6) {
+            writer.write_all(bytes)?;
+        } else {
+            writer.write_i32::<LittleEndian>(0)?;
+        }
 
         // 9. Section 8 (Town manager / Room assignments) - Pointer[7]
         pointers[7] = writer.stream_position()? as i32;
@@ -358,12 +378,20 @@ impl WorldStorage {
         }
 
         pointers[8] = writer.stream_position()? as i32;
-        writer.write_i32::<LittleEndian>(0)?; // Bestiary kills
-        writer.write_i32::<LittleEndian>(0)?; // Bestiary sights
-        writer.write_i32::<LittleEndian>(0)?; // Bestiary chats
+        if let Some(bytes) = world_data.header.preserved_sections.get(&8) {
+            writer.write_all(bytes)?;
+        } else {
+            writer.write_i32::<LittleEndian>(0)?;
+            writer.write_i32::<LittleEndian>(0)?;
+            writer.write_i32::<LittleEndian>(0)?;
+        }
 
         pointers[9] = writer.stream_position()? as i32;
-        writer.write_all(&[0u8])?; // Creative powers end
+        if let Some(bytes) = world_data.header.preserved_sections.get(&9) {
+            writer.write_all(bytes)?;
+        } else {
+            writer.write_all(&[0u8])?;
+        }
 
         pointers[10] = writer.stream_position()? as i32;
 
@@ -387,6 +415,29 @@ impl WorldStorage {
 
         Ok(())
     }
+}
+
+fn read_section_bytes<R: Read + Seek>(
+    reader: &mut R,
+    format: &FileFormatHeader,
+    index: usize,
+) -> Result<Vec<u8>, WorldFormatError> {
+    let size = reader.seek(SeekFrom::End(0))?;
+    let start = *format
+        .section_pointers
+        .get(index)
+        .ok_or(WorldFormatError::InvalidSectionPointer(index, -1))?;
+    let end = format
+        .section_pointers
+        .get(index + 1)
+        .map_or(size as i64, |&p| i64::from(p));
+    if start < 0 || end < i64::from(start) || end as u64 > size {
+        return Err(WorldFormatError::InvalidSectionPointer(index, start));
+    }
+    reader.seek(SeekFrom::Start(start as u64))?;
+    let mut bytes = vec![0; (end - i64::from(start)) as usize];
+    reader.read_exact(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// Reads Section 5 (Town NPCs and persistent mobs).
@@ -416,6 +467,9 @@ pub fn read_npcs<R: Read>(reader: &mut R, version: u32) -> io::Result<Vec<TownNp
             if (bits & 1) != 0 {
                 let _variation = reader.read_i32::<LittleEndian>()?;
             }
+        }
+        if version >= preservation::VERSION_NPC_HOMELESS_DESPAWN {
+            let _homeless_despawn = read_bool(reader)?;
         }
         list.push(TownNpcRecord {
             npc_type,

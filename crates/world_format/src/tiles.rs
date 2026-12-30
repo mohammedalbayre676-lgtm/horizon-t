@@ -35,13 +35,14 @@ pub fn read_tiles<R: Read>(
             } else {
                 0
             };
-            let _flags4 = if (flags3 & 0x01) != 0 {
+            let flags4 = if (flags3 & 0x01) != 0 {
                 reader.read_u8()?
             } else {
                 0
             };
 
             let mut tile = Tile::EMPTY;
+            tile._padding[0] = flags4; // Preserve Echo/Illuminant coating bits without growing Tile.
 
             // 1. Foreground active block
             if (flags1 & 0x02) != 0 {
@@ -63,9 +64,6 @@ pub fn read_tiles<R: Read>(
                 if is_important {
                     tile.frame_x = reader.read_i16::<LittleEndian>()?;
                     tile.frame_y = reader.read_i16::<LittleEndian>()?;
-                    if tile_type == 144 {
-                        tile.frame_y = 0;
-                    }
                 } else {
                     tile.frame_x = -1;
                     tile.frame_y = -1;
@@ -147,11 +145,25 @@ pub fn read_tiles<R: Read>(
             let run_len: usize = match rle_type {
                 0 => 0,
                 1 => reader.read_u8()? as usize,
-                2 => reader.read_i16::<LittleEndian>()? as usize,
-                _ => unreachable!(),
+                2 => {
+                    let raw = reader.read_i16::<LittleEndian>()?;
+                    if raw < 0 {
+                        return Err(WorldFormatError::CorruptTileData {
+                            x: x as i32,
+                            y: y as i32,
+                        });
+                    }
+                    raw as usize
+                }
+                _ => {
+                    return Err(WorldFormatError::CorruptTileData {
+                        x: x as i32,
+                        y: y as i32,
+                    });
+                }
             };
 
-            if y + run_len >= max_tiles_y {
+            if y.saturating_add(run_len) >= max_tiles_y {
                 return Err(WorldFormatError::CorruptTileData {
                     x: x as i32,
                     y: y as i32,
@@ -305,6 +317,9 @@ fn write_single_tile<W: Write>(
     }
 
     // Flag chaining
+    if tile._padding[0] != 0 {
+        flags3 |= 0x01;
+    }
     if flags3 != 0 {
         flags2 |= 0x01;
     }
@@ -319,6 +334,9 @@ fn write_single_tile<W: Write>(
     }
     if (flags2 & 0x01) != 0 {
         writer.write_u8(flags3)?;
+    }
+    if (flags3 & 0x01) != 0 {
+        writer.write_u8(tile._padding[0])?;
     }
 
     // Payload:

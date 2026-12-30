@@ -1,0 +1,244 @@
+//! Exact Terraria 1.4.5.0 (`curRelease 315`) `Main.tile*` 26-flag bitset table for all 753 tiles.
+//!
+//! Extracted read-only from `Terraria.Main.Initialize_TileAndNPCData1/2` (`0..=752`).
+
+/// Bitmask constants matching Terraria 1.4.5.0 `Main.tile*` boolean tables.
+pub mod tile_flag {
+    /// `Main.tileSolid` — solid collision tile.
+    pub const SOLID: u32 = 1 << 0;
+    /// `Main.tileSolidTop` — one-way platform / tabletop surface.
+    pub const SOLID_TOP: u32 = 1 << 1;
+    /// `Main.tileTable` — counts as flat-surface furniture for housing.
+    pub const TABLE: u32 = 1 << 2;
+    /// `Main.tileLighted` — emits light into the RGB light map.
+    pub const LIGHTED: u32 = 1 << 3;
+    /// `Main.tileBlockLight` — attenuates light as solid material.
+    pub const BLOCK_LIGHT: u32 = 1 << 4;
+    /// `Main.tileNoSunLight` — blocks direct sky sunlight.
+    pub const NO_SUN_LIGHT: u32 = 1 << 5;
+    /// `Main.tileNoAttach` — prevents torches/furniture from attaching to this tile.
+    pub const NO_ATTACH: u32 = 1 << 6;
+    /// `Main.tileLavaDeath` — destroyed on contact with Lava.
+    pub const LAVA_DEATH: u32 = 1 << 7;
+    /// `Main.tileWaterDeath` — destroyed on contact with Water (e.g. non-waterproof torches).
+    pub const WATER_DEATH: u32 = 1 << 8;
+    /// `Main.tileCut` — cut/broken instantly by melee weapon swings (grass, vines, pots, cobwebs).
+    pub const CUT: u32 = 1 << 9;
+    /// `Main.tileHammer` — broken with a Hammer (Demon/Crimson Altars, Shadow Orbs, Crimson Hearts).
+    pub const HAMMER: u32 = 1 << 10;
+    /// `Main.tileAxe` — broken with an Axe (Trees, Palm Trees, Cacti, Giant Mushrooms).
+    pub const AXE: u32 = 1 << 11;
+    /// `Main.tileMergeDirt` — blends visually with Dirt (`Tile 0`).
+    pub const MERGE_DIRT: u32 = 1 << 12;
+    /// `Main.tileBrick` — structural brick/block framing rules.
+    pub const BRICK: u32 = 1 << 13;
+    /// `Main.tileStone` — stone family.
+    pub const STONE: u32 = 1 << 14;
+    /// `Main.tileSand` — gravity-affected falling sand block.
+    pub const SAND: u32 = 1 << 15;
+    /// `Main.tileContainer` — chest / storage container.
+    pub const CONTAINER: u32 = 1 << 16;
+    /// `Main.tileSign` — sign / tombstone / announcement box.
+    pub const SIGN: u32 = 1 << 17;
+    /// `Main.tileAlch` — alchemy herb tile (`82`/`83`/`84`).
+    pub const ALCH: u32 = 1 << 18;
+    /// `Main.tileBouncy` — bouncy surface (Pink Slime Block `371`, Silly Balloons `446..=448`) negating fall damage.
+    pub const BOUNCY: u32 = 1 << 19;
+    /// `Main.tileNoFail` — breaks in a single pickaxe hit regardless of pickaxe power.
+    pub const NO_FAIL: u32 = 1 << 20;
+    /// `Main.tileObsidianKill` — breaks when obsidian/honey/crispy-honey forms in its cell.
+    pub const OBSIDIAN_KILL: u32 = 1 << 21;
+    /// `Main.tileRope` — climbable rope tile.
+    pub const ROPE: u32 = 1 << 22;
+    /// `Main.tileSpelunker` — highlighted by Spelunker Potion / Spelunker Glowstick.
+    pub const SPELUNKER: u32 = 1 << 23;
+    /// `Main.tileDungeon` — Dungeon brick family.
+    pub const DUNGEON: u32 = 1 << 24;
+    /// `Main.tileMoss` — stone moss overlay.
+    pub const MOSS: u32 = 1 << 25;
+}
+
+/// Number of tiles covered by [`TILE_FLAGS`] (`0..=752`).
+pub const TERRARIA_TILE_FLAGS_LEN: usize = 753;
+
+/// Exact 26-flag `Main.tile*` bitmask table indexed by canonical Terraria 1.4.5.0 `TileID`.
+#[rustfmt::skip]
+pub const TILE_FLAGS: [u32; 753] = [
+    0x0200031, 0x0003031, 0x0002031, 0x01002C0, 0x0100148, 0x0000880, 0x0801031, 0x0801031,
+    0x0801031, 0x0801031, 0x00000F1, 0x00000A0, 0x0800080, 0x00000C0, 0x00000C6, 0x00000C0,
+    0x00000C2, 0x00000C8, 0x00000C6, 0x00000CF, 0x0000048, 0x0810040, 0x0001039, 0x0002031,
+    0x0100280, 0x0003031, 0x0000408, 0x00000C8, 0x0800280, 0x0000080, 0x0003031, 0x0000408,
+    0x0100290, 0x0000088, 0x0000088, 0x0000088, 0x0000080, 0x0803039, 0x0003031, 0x0003031,
+    0x0001031, 0x1003031, 0x0000088, 0x1003031, 0x1003031, 0x0003031, 0x0003031, 0x0003031,
+    0x0000001, 0x0000088, 0x01000C0, 0x0100390, 0x0100290, 0x000B031, 0x0002001, 0x0020080,
+    0x0001031, 0x0002031, 0x0000039, 0x0002031, 0x0002031, 0x0100288, 0x0100290, 0x0804031,
+    0x0804031, 0x0804031, 0x0804031, 0x0804031, 0x0804031, 0x0100280, 0x0002039, 0x0000288,
+    0x0000888, 0x0100280, 0x0100280, 0x0002031, 0x0002039, 0x0200008, 0x0200000, 0x0000080,
+    0x0000880, 0x0100080, 0x0340200, 0x0B40208, 0x0B40208, 0x0220000, 0x00000C0, 0x00000C6,
+    0x00100C6, 0x00000C0, 0x00000C0, 0x00000C0, 0x00000C8, 0x00001C8, 0x00000C0, 0x00000C8,
+    0x00000C8, 0x00000C0, 0x00001C8, 0x0000040, 0x0000088, 0x00000C6, 0x00000C0, 0x0000080,
+    0x0000080, 0x0A00000, 0x0000080, 0x0801031, 0x0801031, 0x0002039, 0x01002C0, 0x0801031,
+    0x000B031, 0x0100280, 0x0000046, 0x0100290, 0x000B031, 0x0003031, 0x0003031, 0x0003031,
+    0x0003031, 0x0003031, 0x0003031, 0x0001031, 0x0000000, 0x0000088, 0x0000088, 0x0000021,
+    0x0000080, 0x0300008, 0x0004031, 0x0004010, 0x0200000, 0x0200008, 0x0200042, 0x0200000,
+    0x0200000, 0x0000031, 0x0000021, 0x0200000, 0x0003039, 0x0000000, 0x0000000, 0x0000000,
+    0x0000000, 0x0001031, 0x0001031, 0x0002031, 0x0003031, 0x0000088, 0x0003031, 0x0003031,
+    0x0003031, 0x0003031, 0x0003031, 0x0003031, 0x0003031, 0x0003031, 0x0003031, 0x0003031,
+    0x0003039, 0x0002031, 0x0102021, 0x0002031, 0x0002031, 0x0300010, 0x0801031, 0x0801031,
+    0x0801031, 0x0801031, 0x0000031, 0x0000008, 0x0000080, 0x0000088, 0x0000088, 0x0003031,
+    0x0003031, 0x0003031, 0x0A00000, 0x2002031, 0x2002031, 0x2002031, 0x2002031, 0x2002031,
+    0x0100288, 0x0300000, 0x0300000, 0x0300000, 0x0003031, 0x0000001, 0x0003039, 0x0002031,
+    0x0100031, 0x0003031, 0x0002031, 0x0003031, 0x0000001, 0x0001031, 0x0003031, 0x0002031,
+    0x0002031, 0x0100280, 0x0003031, 0x0003031, 0x0001039, 0x0100290, 0x0003031, 0x0000000,
+    0x0003031, 0x0000088, 0x0000080, 0x0800031, 0x0000080, 0x0400080, 0x0400000, 0x0000188,
+    0x0000080, 0x0000080, 0x0000080, 0x0000080, 0x0000080, 0x0801031, 0x0801031, 0x0801031,
+    0x0000031, 0x0002031, 0x0002031, 0x0900080, 0x0000080, 0x0003031, 0x0001031, 0x0200200,
+    0x0000001, 0x0100080, 0x000B031, 0x0000031, 0x0800280, 0x0000008, 0x0000088, 0x0000003,
+    0x0800080, 0x0000080, 0x0800080, 0x0000080, 0x0000080, 0x0800080, 0x0800080, 0x0000080,
+    0x0002031, 0x0003031, 0x0003031, 0x0001031, 0x0003031, 0x0003031, 0x0100280, 0x0002029,
+    0x0002000, 0x0002000, 0x0002000, 0x0002000, 0x0002000, 0x0002000, 0x0002000, 0x0002000,
+    0x0002000, 0x0002000, 0x0002000, 0x0002000, 0x0002000, 0x0000080, 0x0000088, 0x0000088,
+    0x0000031, 0x0002031, 0x0002031, 0x0000086, 0x0000086, 0x0000086, 0x0000086, 0x0000086,
+    0x0000086, 0x0000086, 0x0000080, 0x0000080, 0x0000031, 0x0000086, 0x000008E, 0x0000080,
+    0x0000080, 0x0000080, 0x0000080, 0x0000080, 0x0000080, 0x0000080, 0x0000080, 0x0000080,
+    0x0000086, 0x0000086, 0x0000086, 0x0000086, 0x0000080, 0x0000080, 0x0000088, 0x0000080,
+    0x0000080, 0x0000080, 0x0000080, 0x0000080, 0x0000080, 0x0000086, 0x0000086, 0x0003031,
+    0x0000031, 0x0000031, 0x0200000, 0x0003031, 0x0000088, 0x0000088, 0x0000088, 0x0000080,
+    0x0000000, 0x0003031, 0x0003031, 0x0000880, 0x0300080, 0x0000031, 0x0002031, 0x0002039,
+    0x0002001, 0x0002031, 0x0100000, 0x0100000, 0x0100000, 0x0100000, 0x0000000, 0x0000080,
+    0x0000008, 0x0A00000, 0x0000080, 0x0000086, 0x0000008, 0x0000008, 0x0000008, 0x0000008,
+    0x0000008, 0x0002031, 0x0003039, 0x0003039, 0x0003039, 0x0A00008, 0x0003039, 0x0000000,
+    0x0100290, 0x0400080, 0x0000088, 0x0000080, 0x0000008, 0x0002031, 0x0000006, 0x0000006,
+    0x0000000, 0x0000006, 0x0000006, 0x0000006, 0x0000006, 0x0400000, 0x0400000, 0x0001031,
+    0x0001031, 0x0003031, 0x0003039, 0x0081031, 0x0000188, 0x0100000, 0x0100000, 0x0100000,
+    0x0000006, 0x0000000, 0x0000000, 0x0000001, 0x0000007, 0x2002039, 0x0100290, 0x0002031,
+    0x0100031, 0x0002031, 0x00000A0, 0x00000F1, 0x00000D1, 0x00000A0, 0x00000C8, 0x000000E,
+    0x0000006, 0x0000006, 0x0000006, 0x0000080, 0x0000031, 0x0000031, 0x0000031, 0x0000031,
+    0x0000031, 0x0000031, 0x0000031, 0x0000031, 0x0800031, 0x000018E, 0x0000080, 0x0800031,
+    0x0003031, 0x0002031, 0x0000000, 0x0000000, 0x0000000, 0x0000086, 0x0000006, 0x0002039,
+    0x0002039, 0x0002039, 0x0002039, 0x0000000, 0x0000000, 0x0000031, 0x0000031, 0x0000000,
+    0x0000000, 0x0020080, 0x0000031, 0x00000C7, 0x0000000, 0x0000008, 0x0000031, 0x0000031,
+    0x0000031, 0x0000031, 0x0000031, 0x00000C7, 0x0000000, 0x0000000, 0x0000000, 0x0000000,
+    0x0000000, 0x0800040, 0x0000000, 0x0000000, 0x0000200, 0x0000000, 0x0080021, 0x0080021,
+    0x0080021, 0x0400000, 0x0400000, 0x0400000, 0x0000080, 0x0000080, 0x0000280, 0x0000000,
+    0x0000080, 0x0000080, 0x0002031, 0x0002001, 0x0000001, 0x0100000, 0x0000000, 0x0000088,
+    0x0000080, 0x0000080, 0x0000000, 0x0810040, 0x0800040, 0x00000C6, 0x0010000, 0x0000080,
+    0x0003031, 0x0003031, 0x0003031, 0x0010000, 0x0000021, 0x0002031, 0x0003031, 0x0003031,
+    0x0000000, 0x0103031, 0x0103031, 0x0103031, 0x01002A1, 0x0100280, 0x00000C0, 0x00000C0,
+    0x00008C0, 0x00000C0, 0x00000C0, 0x0000008, 0x0002031, 0x0000080, 0x0000080, 0x0003031,
+    0x0003031, 0x00000C0, 0x0003031, 0x0000080, 0x0003039, 0x0003039, 0x0003039, 0x0003039,
+    0x0400000, 0x0000000, 0x0A00000, 0x0002031, 0x0002031, 0x0000000, 0x0000080, 0x0000080,
+    0x0002031, 0x0002031, 0x0002031, 0x0002031, 0x0002031, 0x0002039, 0x0100200, 0x0100208,
+    0x0000080, 0x0000000, 0x0000000, 0x0000000, 0x0000000, 0x0000000, 0x0000000, 0x0000000,
+    0x0100288, 0x0100280, 0x0100080, 0x0800000, 0x0000086, 0x0000086, 0x2002039, 0x0002039,
+    0x2002039, 0x0002039, 0x0000086, 0x2002039, 0x0002039, 0x0000001, 0x0000006, 0x0000000,
+    0x0000086, 0x0000000, 0x0200001, 0x0000080, 0x0000088, 0x0100210, 0x0000086, 0x0000086,
+    0x0000180, 0x0000086, 0x0000086, 0x0000086, 0x0000086, 0x0000031, 0x0000086, 0x0000086,
+    0x0000080, 0x0000000, 0x0003031, 0x0003031, 0x00000C8, 0x00000C0, 0x0804031, 0x0000080,
+    0x00000C8, 0x00000C8, 0x00000C8, 0x0000080, 0x00000C8, 0x0020080, 0x0000000, 0x0000000,
+    0x0000000, 0x0000000, 0x0000008, 0x0000080, 0x00000C8, 0x0000088, 0x000008E, 0x0000800,
+    0x0000800, 0x0000800, 0x0000800, 0x0000800, 0x0000800, 0x0000800, 0x0000040, 0x0000080,
+    0x0000008, 0x0000048, 0x0000048, 0x0000040, 0x0000800, 0x0000008, 0x0000008, 0x0000086,
+    0x0000086, 0x0000086, 0x0000086, 0x0000086, 0x0000086, 0x0000086, 0x0000086, 0x0000086,
+    0x0000086, 0x0000086, 0x0000086, 0x0000086, 0x0000086, 0x0000008, 0x0000008, 0x0000040,
+    0x0000800, 0x0000000, 0x0000031, 0x000008E, 0x00000C8, 0x0000080, 0x0000080, 0x0000080,
+    0x0100080, 0x2002039, 0x0002039, 0x2002039, 0x0002039, 0x0000086, 0x00000A0, 0x00000A0,
+    0x0000086, 0x0002039, 0x0000808, 0x0003031, 0x0100280, 0x0100208, 0x0100208, 0x0800080,
+    0x0000086, 0x0003031, 0x0000080, 0x0000086, 0x0000086, 0x0000086, 0x0000188, 0x0000000,
+    0x0000000, 0x0000000, 0x0000000, 0x0000000, 0x0000000, 0x0000000, 0x0100280, 0x0100280,
+    0x0100088, 0x0000000, 0x0000008, 0x0002039, 0x0000088, 0x0002031, 0x0002031, 0x0000008,
+    0x0000021, 0x0000000, 0x0103031, 0x0003039, 0x00000B1, 0x0002031, 0x0002031, 0x0002031,
+    0x0002031, 0x0002031, 0x0002031, 0x0002031, 0x0002031, 0x1003031, 0x1003031, 0x1003031,
+    0x0003031, 0x0003031, 0x0003031, 0x0003031, 0x0003039, 0x0003031, 0x0003031, 0x0002039,
+    0x0002039, 0x0002039, 0x0002039, 0x0002039, 0x0002039, 0x0000000, 0x0000000, 0x0000408,
+    0x0000408, 0x0100190, 0x0000080, 0x0000088, 0x0100080, 0x0100088, 0x0800080, 0x0000088,
+    0x00008C0, 0x0100080, 0x0000000, 0x00000C0, 0x0002039, 0x0100000, 0x0000086, 0x0000229,
+    0x0000021, 0x0000021, 0x0000021, 0x0000021, 0x0000021, 0x0000029, 0x0000029, 0x0000029,
+    0x0000000, 0x0000000, 0x0003031, 0x0000000, 0x0000000, 0x0000000, 0x0000031, 0x0000031,
+    0x0000000, 0x0000000, 0x0000000, 0x0000000, 0x0000000, 0x0000000, 0x0003031, 0x0002031,
+    0x0002031, 0x0002031, 0x0002031, 0x0000039, 0x0003031, 0x0002031, 0x0002031, 0x0002031,
+    0x0003031, 0x0002031, 0x0002031, 0x0002031, 0x0002001, 0x0002031, 0x0003011, 0x0800000,
+    0x0800000,
+];
+
+/// Returns the full 26-bit `Main.tile*` flag bitmask for a canonical `tile_id` (`0` if out of range).
+#[inline]
+pub const fn tile_flags(tile_id: u16) -> u32 {
+    if (tile_id as usize) < TILE_FLAGS.len() {
+        TILE_FLAGS[tile_id as usize]
+    } else {
+        0
+    }
+}
+
+/// Returns `true` if `tile_id` has all bits in `mask` set.
+#[inline]
+pub const fn tile_has_flag(tile_id: u16, mask: u32) -> bool {
+    (tile_flags(tile_id) & mask) == mask
+}
+
+/// Returns `true` if `tile_id` is marked `Main.tileSolid`.
+#[inline]
+pub const fn tile_flag_is_solid(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::SOLID)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileSolidTop` (platform / tabletop).
+#[inline]
+pub const fn tile_flag_is_solid_top(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::SOLID_TOP)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileCut` (broken by weapon swings).
+#[inline]
+pub const fn tile_flag_is_cut(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::CUT)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileLavaDeath`.
+#[inline]
+pub const fn tile_flag_is_lava_death(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::LAVA_DEATH)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileWaterDeath`.
+#[inline]
+pub const fn tile_flag_is_water_death(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::WATER_DEATH)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileBouncy` (e.g. Pink Slime Block `371`).
+#[inline]
+pub const fn tile_flag_is_bouncy(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::BOUNCY)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileNoFail` (1-hit mining).
+#[inline]
+pub const fn tile_flag_is_no_fail(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::NO_FAIL)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileBlockLight`.
+#[inline]
+pub const fn tile_flag_blocks_light(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::BLOCK_LIGHT)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileNoSunLight`.
+#[inline]
+pub const fn tile_flag_blocks_sunlight(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::NO_SUN_LIGHT)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileRope`.
+#[inline]
+pub const fn tile_flag_is_rope(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::ROPE)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileSpelunker`.
+#[inline]
+pub const fn tile_flag_is_spelunker(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::SPELUNKER)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileAxe`.
+#[inline]
+pub const fn tile_flag_is_axe(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::AXE)
+}
+/// Returns `true` if `tile_id` is marked `Main.tileHammer`.
+#[inline]
+pub const fn tile_flag_is_hammer(tile_id: u16) -> bool {
+    tile_has_flag(tile_id, tile_flag::HAMMER)
+}

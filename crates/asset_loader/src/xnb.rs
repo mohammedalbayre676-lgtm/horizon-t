@@ -180,10 +180,29 @@ impl XnbReader {
         let mut pixels = vec![0u8; data_size];
         cursor.read_exact(&mut pixels)?;
 
+        // XNA Texture2D .xnb files store premultiplied-alpha RGBA, while our wgpu renderer
+        // uses straight ALPHA_BLENDING. Un-premultiply semi-transparent pixels in-place.
+        Self::unpremultiply_rgba(&mut pixels);
+
         // Note: XNA Color format is 32-bit RGBA (R, G, B, A in byte order).
         // If mip_count > 1, remaining mip levels follow in the stream, but level 0 is full resolution.
 
         Ok(RgbaTexture::new(width, height, pixels))
+    }
+
+    /// Converts premultiplied-alpha RGBA pixels to straight-alpha RGBA in-place.
+    /// Opaque (`a == 255`) and fully transparent (`a == 0`) pixels are left untouched.
+    fn unpremultiply_rgba(pixels: &mut [u8]) {
+        for px in pixels.as_chunks_mut::<4>().0 {
+            let a = px[3];
+            if a != 0 && a != 255 {
+                let alpha = a as u32;
+                let half = alpha / 2;
+                for c in &mut px[..3] {
+                    *c = ((*c as u32 * 255 + half) / alpha).min(255) as u8;
+                }
+            }
+        }
     }
 
     /// Parses decompressed XNB stream to locate and decode `SoundEffect` audio data into standard RIFF WAV format.
@@ -281,6 +300,24 @@ mod tests {
     fn test_is_xnb() {
         assert!(XnbReader::is_xnb(b"XNBw5\0"));
         assert!(!XnbReader::is_xnb(b"PNG\r\n"));
+    }
+
+    #[test]
+    fn test_unpremultiply_rgba() {
+        let mut pixels = vec![
+            // Opaque pixel (a == 255): untouched
+            200, 100, 50, 255, // Fully transparent pixel (a == 0): untouched
+            10, 20, 30, 0, // Semi-transparent pixel (a == 128): restored to straight RGB
+            128, 64, 32, 128, // Out-of-range premultiplied channels clamp cleanly to 255
+            200, 100, 50, 64,
+        ];
+
+        XnbReader::unpremultiply_rgba(&mut pixels);
+
+        assert_eq!(
+            pixels,
+            vec![200, 100, 50, 255, 10, 20, 30, 0, 255, 128, 64, 128, 255, 255, 199, 64,]
+        );
     }
 
     #[test]

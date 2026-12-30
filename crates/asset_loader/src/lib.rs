@@ -1,6 +1,7 @@
 //! Terraria asset loading: XNB extraction, sprite sheets, textures, and sounds.
 
 pub mod atlas;
+pub mod font;
 pub mod manager;
 pub mod texture;
 pub mod xnb;

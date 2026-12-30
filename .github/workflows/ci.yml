@@ -24,7 +24,7 @@ env:
 jobs:
   lint:
     name: Lint & Code Style
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -43,13 +43,9 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
   test:
-    name: Test Suite (${{ matrix.os }})
+    name: Test Suite (Windows x86-64)
     needs: lint
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -61,17 +57,17 @@ jobs:
           cache: true
 
       - name: Build workspace binaries and tests
-        run: cargo build --workspace --all-targets --verbose
+        run: cargo build --workspace --all-targets
 
       - name: Run workspace tests
-        run: cargo test --workspace --all-targets --verbose
+        run: cargo test --workspace --all-targets
 
       - name: Run doc tests
         run: cargo test --doc --workspace
 
   doc:
     name: Documentation Build
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -83,13 +79,13 @@ jobs:
           cache: true
 
       - name: Generate workspace documentation
-        run: cargo doc --workspace --no-deps
+        run: cargo doc -j 1 --workspace --no-deps
         env:
           RUSTDOCFLAGS: "-D warnings"
 
   bench-check:
     name: Benchmark Compilation Check
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

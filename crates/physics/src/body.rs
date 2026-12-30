@@ -17,6 +17,12 @@ pub struct PhysicsBody {
     pub against_ceiling: bool,
     #[serde(default)]
     pub ignore_platforms: bool,
+    #[serde(default)]
+    pub inverted_gravity: bool,
+    /// `true` when the most recent physics step landed on a `Main.tileBouncy` surface
+    /// (such as Pink Slime Block `Tile 371` or Silly Balloons `446..=448`), negating fall damage.
+    #[serde(default)]
+    pub landed_on_bouncy: bool,
 }
 
 impl Default for PhysicsBody {
@@ -32,6 +38,8 @@ impl Default for PhysicsBody {
             against_wall_right: false,
             against_ceiling: false,
             ignore_platforms: false,
+            inverted_gravity: false,
+            landed_on_bouncy: false,
         }
     }
 }
@@ -49,7 +57,14 @@ impl PhysicsBody {
             against_wall_right: false,
             against_ceiling: false,
             ignore_platforms: false,
+            inverted_gravity: false,
+            landed_on_bouncy: false,
         }
+    }
+
+    #[inline]
+    pub fn is_inverted_gravity(&self) -> bool {
+        self.inverted_gravity || self.gravity < 0.0
     }
 
     #[inline]
@@ -86,5 +101,23 @@ mod tests {
         let pred = body.predicted_aabb(Vec2::new(5.0, -10.0));
         assert_eq!(pred.min, Vec2::new(55.0, 40.0));
         assert_eq!(pred.max, Vec2::new(71.0, 56.0));
+    }
+
+    #[test]
+    fn test_physics_body_inverted_gravity_defaults_and_helper() {
+        let mut body = PhysicsBody::new(WorldPos::ZERO, Vec2::new(20.0, 42.0));
+        assert!(!body.inverted_gravity);
+        assert!(!PhysicsBody::default().inverted_gravity);
+        assert!(!body.is_inverted_gravity());
+
+        // Grappled with inverted gravity sets gravity = 0.0 while keeping inverted_gravity = true.
+        body.inverted_gravity = true;
+        body.gravity = 0.0;
+        assert!(body.is_inverted_gravity());
+
+        // Legacy callers that only negate gravity remain supported.
+        body.inverted_gravity = false;
+        body.gravity = -0.4;
+        assert!(body.is_inverted_gravity());
     }
 }
